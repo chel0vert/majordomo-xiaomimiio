@@ -953,8 +953,160 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
 
             );
             $this->addToQueue($device_id, 'get_properties', json_encode($props));
+        } elseif ($this->isAirFryer($device_rec['DEVICE_TYPE'])) {
+            $props = array();
+            foreach ($this->airFryerProps($device_rec['DEVICE_TYPE']) as $did => $id) {
+                $props[] = array('did' => $did, 'siid' => $id[0], 'piid' => $id[1]);
+            }
+            // Устройство отвечает на ограниченное число свойств за один запрос
+            foreach (array_chunk($props, 10) as $chunk) {
+                $this->addToQueue($device_id, 'get_properties', json_encode($chunk));
+            }
         }
 
+    }
+
+    /**
+     * isAirFryer
+     *
+     * Xiaomi Smart Double Stack Air Fryer 12L (три аппаратные ревизии)
+     */
+
+    function isAirFryer($device_type)
+    {
+        return in_array($device_type, array('xiaomi.fryer.jl12', 'xiaomi.fryer.jl12w', 'xiaomi.fryer.jl12m'), true);
+    }
+
+    /**
+     * airFryerProps
+     *
+     * Соответствие метрик модуля и MIoT-свойств (siid, piid) для Xiaomi Smart Double Stack Air Fryer 12L.
+     * Описание значений: docs/xiaomi.fryer.jl12.md
+     */
+
+    function airFryerProps($device_type)
+    {
+        // У jl12m свойства общего сервиса (siid 2) сдвинуты на один piid
+        $shift = ($device_type == 'xiaomi.fryer.jl12m') ? -1 : 0;
+        $props = array(
+            'fault' => array(2, 3),
+            'auto_keep_warm' => array(2, 19),
+            'end_cooking_together' => array(2, 22),
+            'on' => array(2, 24 + $shift),
+            'left_time' => array(2, 25 + $shift),
+            'device_status' => array(2, 26 + $shift),
+            'current_pot' => array(8, 1),
+            'upper_shake' => array(8, 2),
+            'lower_shake' => array(8, 3),
+            'dual_baskets' => array(8, 4),
+        );
+        $basket = array(
+            'status' => 2,
+            'mode' => 3,
+            'target_time' => 4,
+            'left_time' => 5,
+            'target_temperature' => 6,
+            'recipe_id' => 7,
+            'turn_pot' => 8,
+            'turn_pot_config' => 9,
+            'keep_warm' => 10,
+            'reservation_left_time' => 11,
+            'fault' => 12,
+            'basket_mode' => 13,
+        );
+        foreach (array('upper' => 6, 'lower' => 7) as $prefix => $siid) {
+            foreach ($basket as $name => $piid) {
+                $props[$prefix . '_' . $name] = array($siid, $piid);
+            }
+        }
+        return $props;
+    }
+
+    /**
+     * setAirFryerProperty
+     *
+     * Запись метрики Xiaomi Smart Double Stack Air Fryer 12L
+     */
+
+    function setAirFryerProperty($device_id, $device_type, $title, $value)
+    {
+        $props = $this->airFryerProps($device_type);
+        if (!isset($props[$title])) return;
+
+        $bool_props = array('on', 'auto_keep_warm', 'end_cooking_together', 'upper_shake', 'lower_shake', 'dual_baskets',
+            'upper_turn_pot_config', 'lower_turn_pot_config', 'upper_keep_warm', 'lower_keep_warm');
+        $int_props = array(
+            'current_pot' => array(1, 4),
+            'upper_target_time' => array(0, 1440),
+            'lower_target_time' => array(0, 1440),
+            'upper_target_temperature' => array(0, 300),
+            'lower_target_temperature' => array(0, 300),
+        );
+
+        if (in_array($title, $bool_props, true)) {
+            $value = $value ? true : false;
+        } elseif (isset($int_props[$title])) {
+            $value = max($int_props[$title][0], min($int_props[$title][1], (int)$value));
+        } else {
+            return;
+        }
+
+        $params = array(array('did' => $title, 'siid' => $props[$title][0], 'piid' => $props[$title][1], 'value' => $value));
+        $this->addToQueue($device_id, 'set_properties', json_encode($params));
+    }
+
+    /**
+     * commandAirFryer
+     *
+     * Команды Xiaomi Smart Double Stack Air Fryer 12L (метрика command):
+     * {upper|lower}_start[:минуты[:температура[:рецепт]]], {upper|lower|all}_{pause|resume|cancel}
+     */
+
+    function commandAirFryer($device_id, $value)
+    {
+        $parts = explode(':', trim($value));
+        $cmd = array_shift($parts);
+
+        if (preg_match('/^(upper|lower)_start$/', $cmd, $m)) {
+            $basket = $m[1];
+            $stored = function ($title) use ($device_id) {
+                $rec = SQLSelectOne("SELECT VALUE FROM miio_commands WHERE DEVICE_ID=" . (int)$device_id . " AND TITLE='" . $title . "'");
+                return $rec['VALUE'];
+            };
+            $time = (isset($parts[0]) && $parts[0] !== '') ? (int)$parts[0] : (int)$stored($basket . '_target_time');
+            $temp = (isset($parts[1]) && $parts[1] !== '') ? (int)$parts[1] : (int)$stored($basket . '_target_temperature');
+            $recipe = (isset($parts[2]) && preg_match('/^[A-Za-z0-9_\-]{1,40}$/', $parts[2])) ? $parts[2] : 'M11';
+            if ($time < 1 || $time > 1440 || $temp < 1 || $temp > 300) {
+                DebMes("Air fryer $device_id: $cmd needs time 1-1440 min and temperature 1-300 C, got $time min / $temp C", 'xiaomimiio');
+                return;
+            }
+            $params = array(
+                'did' => $cmd,
+                'siid' => ($basket == 'upper') ? 6 : 7,
+                'aiid' => 5,
+                'in' => array(
+                    array('piid' => 4, 'value' => $time),
+                    array('piid' => 6, 'value' => $temp),
+                    array('piid' => 7, 'value' => $recipe),
+                    array('piid' => 10, 'value' => $stored($basket . '_keep_warm') ? true : false),
+                    array('piid' => 11, 'value' => 0),
+                    array('piid' => 13, 'value' => 0),
+                    array('piid' => 9, 'value' => $stored($basket . '_turn_pot_config') ? true : false),
+                ),
+            );
+            $this->addToQueue($device_id, 'action', json_encode($params));
+        } elseif (preg_match('/^(upper|lower|all)_(pause|resume|cancel)$/', $cmd, $m)) {
+            $aiids = array('pause' => array(1, 2), 'resume' => array(3, 4), 'cancel' => array(5, 6));
+            $upper = $aiids[$m[2]][0];
+            $lower = $aiids[$m[2]][1];
+            $targets = ($m[1] == 'upper') ? array($upper) : (($m[1] == 'lower') ? array($lower) : array($upper, $lower));
+            foreach ($targets as $aiid) {
+                $params = array('did' => $cmd, 'siid' => 8, 'aiid' => $aiid, 'in' => array(array('piid' => 5, 'value' => ($m[1] == 'all') ? 1 : 0)));
+                $this->addToQueue($device_id, 'action', json_encode($params));
+            }
+        } else {
+            $this->addToQueue($device_id, $value, '[]');
+        }
     }
 
     function api($params)
@@ -1192,10 +1344,19 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                                 $params = '{"did":"start_sweep","siid":3,"aiid":1,"in":[]}';
                             } else if ($value == 'stop_sweep') {
                                 $params = '{"did":"stop_sweep","siid":3,"aiid":2,"in":[]}';
+                            } else if (preg_match('/^zoned_clean:(-?\d+,-?\d+,-?\d+,-?\d+)$/', preg_replace('/\s+/', '', $value), $zone)) {
+                                // Уборка прямоугольной зоны: zoned_clean:x1,y1,x2,y2 (координаты карты приложения)
+                                $params = json_encode(array('did' => 'zoned_clean', 'siid' => 18, 'aiid' => 1, 'in' => array(
+                                    array('piid' => 1, 'value' => 19),
+                                    array('piid' => 21, 'value' => $zone[1]),
+                                )));
                             } else {
+                                $params = '';
                                 $this->addToQueue($properties[$i]['DEVICE_ID'], $value, '[]');
                             }
-                            $this->addToQueue($properties[$i]['DEVICE_ID'], 'action', $params);
+                            if ($params != '') {
+                                $this->addToQueue($properties[$i]['DEVICE_ID'], 'action', $params);
+                            }
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'dreame.vacuum.p2140p') {
                             //todo: fix
                             if ($value == 'app_start') {
@@ -1227,6 +1388,8 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                                 $this->addToQueue($properties[$i]['DEVICE_ID'], $value, '[]');
                             }
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'action', $params);
+                        } else if ($this->isAirFryer($properties[$i]['DEVICE_TYPE'])) {
+                            $this->commandAirFryer($properties[$i]['DEVICE_ID'], $value);
                         } else {
                             // Отправка любой команды (метода) без параметров.
                             // Например, miIO.info, toggle, app_start и др.
@@ -2104,6 +2267,10 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', $params);
                         }
                         //mmgg.pet_waterer.s1
+                    }
+
+                    if ($this->isAirFryer($properties[$i]['DEVICE_TYPE'])) {
+                        $this->setAirFryerProperty($properties[$i]['DEVICE_ID'], $properties[$i]['DEVICE_TYPE'], $properties[$i]['TITLE'], $value);
                     }
                     //
 

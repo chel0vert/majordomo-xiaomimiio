@@ -251,6 +251,11 @@ class miIO {
 
 	public function socketWriteRead($msg) {
 
+		if ($this->ip == NULL) {
+			if ($this->debug) echo 'Device IP is not set, message was not sent' . PHP_EOL;
+			return false;
+		}
+
 		if ($this->discover($this->ip)) {
 
 			if ($this->debug) echo "Device $this->ip available" . PHP_EOL;
