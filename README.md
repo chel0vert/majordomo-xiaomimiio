@@ -57,6 +57,7 @@
 39. Трехканальный выключатель ***Mi PTX ThreeKey Switch***
 40. Аквариум ***Mi Smart Fish Tank***
 41. Аэрофритюрница ***Xiaomi Smart Double Stack Air Fryer 12L*** ([описание метрик и команд](docs/xiaomi.fryer.jl12.md))
+42. Очиститель воздуха ***Mijia Air Purifier 4 Lite*** ([описание метрик](docs/zhimi.airp.rma3.md))
 
 ### Документация по модулю
 * [Общие сведения](https://kb.mjdm.ru/xiaomimiio_help/)

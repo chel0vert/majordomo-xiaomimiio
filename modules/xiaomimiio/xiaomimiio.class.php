@@ -811,6 +811,10 @@ class xiaomimiio extends module
         } elseif ($device_rec['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3') {
             $this->addToQueue($device_id, 'get_properties', '[{"did":"power","siid":2,"piid":2},{"did":"fan_level","siid":2,"piid":4},{"did":"mode","siid":2,"piid":5},{"did":"humidity","siid":3,"piid":7},{"did":"temperature","siid":3,"piid":8},{"did":"aqi","siid":3,"piid":6},{"did":"filter_life","siid":4,"piid":3},{"did":"filter_hours_used","siid":4,"piid":5},{"did":"buzzer","siid":5,"piid":1},{"did":"led_b","siid":6,"piid":1},{"did":"led","siid":6,"piid":6},{"did":"child_lock","siid":7,"piid":1},{"did":"favorite_level","siid":10,"piid":10}]');
             $this->addToQueue($device_id, 'get_properties', '[{"did":"use_time","siid":12,"piid":1},{"did":"purify_volume","siid":13,"piid":1},{"did":"average_aqi","siid":13,"piid":2}]');
+        } elseif ($device_rec['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
+            // Mijia Air Purifier 4 Lite
+            $this->addToQueue($device_id, 'get_properties', '[{"did":"power","siid":2,"piid":1},{"did":"fault","siid":2,"piid":2},{"did":"mode","siid":2,"piid":4},{"did":"humidity","siid":3,"piid":1},{"did":"aqi","siid":3,"piid":4},{"did":"temperature","siid":3,"piid":7},{"did":"air_quality","siid":3,"piid":8},{"did":"filter_life","siid":4,"piid":1},{"did":"filter_hours_used","siid":4,"piid":3},{"did":"filter_left_days","siid":4,"piid":4}]');
+            $this->addToQueue($device_id, 'get_properties', '[{"did":"buzzer","siid":6,"piid":1},{"did":"led_b","siid":7,"piid":2},{"did":"child_lock","siid":8,"piid":1},{"did":"favorite_level","siid":11,"piid":1}]');
         } elseif ($device_rec['DEVICE_TYPE'] == 'viomi.vacuum.v7') {
             //
             $props = explode(',', MIIO_VIOMIVACUUM_V7_PROPS);
@@ -1405,6 +1409,9 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3' || $properties[$i]['DEVICE_TYPE'] == 'uvfive.s_lamp.slmap2') {
                             $method = 'set_properties';
                             $params = '[{"did":"power","siid":2,"piid":2,"value":' . ($value ? 'true' : 'false') . '}]';
+                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
+                            $method = 'set_properties';
+                            $params = '[{"did":"power","siid":2,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.humidifier.ca4') {
                             $method = 'set_properties';
                             $params = '[{"did":"power","siid":2,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
@@ -1442,6 +1449,9 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3') {
                             $method = 'set_properties';
                             $params = '[{"did":"buzzer","siid":5,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
+                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
+                            $method = 'set_properties';
+                            $params = '[{"did":"buzzer","siid":6,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.humidifier.ca4') {
                             $method = 'set_properties';
                             $params = '[{"did":"buzzer","siid":4,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
@@ -1628,6 +1638,9 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3') {
                             $method = 'set_properties';
                             $params = '[{"did":"child_lock","siid":7,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
+                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
+                            $method = 'set_properties';
+                            $params = '[{"did":"child_lock","siid":8,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.humidifier.ca4') {
                             $method = 'set_properties';
                             $params = '[{"did":"child_lock","siid":6,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
@@ -1652,6 +1665,11 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                             if ($value < 0) $value = 0;
                             if ($value > 14) $value = 14;
                             $params = '[{"did":"favorite_level","siid":10,"piid":10,"value":' . $value . '}]';
+                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
+                            $method = 'set_properties';
+                            if ($value < 0) $value = 0;
+                            if ($value > 14) $value = 14;
+                            $params = '[{"did":"favorite_level","siid":11,"piid":1,"value":' . $value . '}]';
                         } else {
                             if ($value < 0) $value = 0;
                             if ($value > 100) $value = 100;
@@ -1701,6 +1719,10 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         }
                         if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3') {
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', '[{"did":"led_b","siid":6,"piid":1,"value":' . $params . '}]');
+                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
+                            // У rma3 шкала обратная: 0 - экран выключен, 1 - тусклый, 2 - обычный
+                            $params = ($value == 'off') ? 0 : (($value == 'dim') ? 1 : 2);
+                            $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', '[{"did":"led_b","siid":7,"piid":2,"value":' . $params . '}]');
                         } else {
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_led_b', '["' . $params . '"]');
                         }
@@ -1746,6 +1768,9 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                                     break;
                             }
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', '[{"did":"mode","siid":2,"piid":5,"value":' . $params . '}]');
+                        } elseif ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
+                            $params = ($value == 'silent') ? 1 : (($value == 'favorite') ? 2 : 0);
+                            $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', '[{"did":"mode","siid":2,"piid":4,"value":' . $params . '}]');
                         } elseif ($properties[$i]['DEVICE_TYPE'] == 'zhimi.humidifier.ca4') {
                             switch ($value) {
                                 case 'auto':
@@ -2716,12 +2741,15 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                 foreach ($data['result'] as $key => $value) {
                     $res_commands[] = array('command' => $key, 'value' => $value);
                 }
-            } elseif ($device['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3' && $command == 'get_properties' && is_array($data['result'])) {
+            } elseif (($device['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3' || $device['DEVICE_TYPE'] == 'zhimi.airp.rma3') && $command == 'get_properties' && is_array($data['result'])) {
                 foreach ($data['result'] as $res) {
                     $value = $res['value'];
                     if ($value === true) $value = 1;
                     else if ($value === false) $value = 0;
-                    if ($res['did'] == 'led_b') {
+                    if ($device['DEVICE_TYPE'] == 'zhimi.airp.rma3' && $res['did'] == 'led_b') {
+                        $led_b_values = array(0 => 'off', 1 => 'dim', 2 => 'bright');
+                        $value = isset($led_b_values[$value]) ? $led_b_values[$value] : 'unknown';
+                    } else if ($res['did'] == 'led_b') {
                         switch ($value) {
                             case 0:
                                 $value = 'bright';
