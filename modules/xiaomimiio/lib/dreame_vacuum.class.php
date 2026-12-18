@@ -11,64 +11,21 @@
  *   }
  *
  * Команды ставятся в очередь модуля и уходят на устройство циклом cycle_xiaomimiio.
+ * Общие методы (find, getMetric, getLastError) - в базовом классе MiotDevice.
  * Описание значений и команд: modules/xiaomimiio/docs/dreame.vacuum.mc1808.md
  */
-class DreameVacuum
+include_once(dirname(__FILE__) . '/miot_device.class.php');
+
+class DreameVacuum extends MiotDevice
 {
     const MODEL = 'dreame.vacuum.mc1808';
 
     // Сколько секунд комната из команды модуля считается относящейся к начавшейся уборке (см. dropStaleCleaningRoom)
     const ROOM_FRESH_SECONDS = 600;
 
-    // Результат runCommand()
-    const RESULT_OK = 'ok';
-    const RESULT_UNKNOWN = 'unknown';
-    const RESULT_ERROR = 'error';
-
-    private $device_id;
-    private $module;
-    private $last_error = '';
-
-    /**
-     * @param int $device_id id устройства в таблице miio_devices
-     * @param xiaomimiio|null $module экземпляр модуля; если не передан, создаётся при первой отправке команды
-     */
-    public function __construct($device_id, $module = null)
+    public static function models()
     {
-        $this->device_id = (int)$device_id;
-        $this->module = $module;
-    }
-
-    /**
-     * Находит пылесос в модуле по id, названию или IP-адресу. Возвращает null, если такого устройства нет
-     * или это устройство другой модели.
-     */
-    public static function find($device, $module = null)
-    {
-        $device = trim((string)$device);
-        if ($device === '') return null;
-
-        if (ctype_digit($device)) {
-            $where = "ID=" . (int)$device;
-        } elseif (filter_var($device, FILTER_VALIDATE_IP)) {
-            $where = "IP='" . DBSafe($device) . "'";
-        } else {
-            $where = "TITLE='" . DBSafe($device) . "'";
-        }
-        $rec = SQLSelectOne("SELECT ID, DEVICE_TYPE FROM miio_devices WHERE " . $where . " AND DEVICE_TYPE='" . self::MODEL . "'");
-        if (!$rec || empty($rec['ID']) || $rec['DEVICE_TYPE'] != self::MODEL) return null;
-
-        return new self($rec['ID'], $module);
-    }
-
-    public function getId()
-    {
-        return $this->device_id;
-    }
-
-    public function getLastError()
-    {
-        return $this->last_error;
+        return array(self::MODEL);
     }
 
     /* ---------- Команды управления ---------- */
@@ -243,13 +200,6 @@ class DreameVacuum
         return true;
     }
 
-    /** Текущее значение метрики устройства (state_code, battery, online и др.) или null, если метрики ещё нет */
-    public function getMetric($title)
-    {
-        $rec = SQLSelectOne("SELECT VALUE FROM miio_commands WHERE DEVICE_ID=" . $this->device_id . " AND TITLE='" . $title . "'");
-        return $rec ? $rec['VALUE'] : null;
-    }
-
     /* ---------- Формирование действий ---------- */
 
     /** Действие start-clean (siid 18, aiid 1) для уборки прямоугольной зоны "x1,y1,x2,y2" */
@@ -289,39 +239,5 @@ class DreameVacuum
             $action['in'] = $in;
         }
         return json_encode($action);
-    }
-
-    /* ---------- Внутреннее ---------- */
-
-    private function getModule()
-    {
-        if ($this->module === null) {
-            if (!class_exists('xiaomimiio', false)) {
-                include_once(dirname(dirname(__FILE__)) . '/xiaomimiio.class.php');
-            }
-            $this->module = new xiaomimiio();
-        }
-        return $this->module;
-    }
-
-    /** Ставит действие в очередь модуля, если у устройства заданы IP-адрес и токен */
-    private function sendAction($action_json)
-    {
-        $dev = SQLSelectOne("SELECT ID, IP, TOKEN, DEVICE_TYPE FROM miio_devices WHERE ID=" . $this->device_id);
-        if (!$dev || $dev['DEVICE_TYPE'] != self::MODEL) {
-            return $this->fail('Устройство ' . $this->device_id . ' не найдено или это не ' . self::MODEL);
-        }
-        if ($dev['IP'] == '' || $dev['TOKEN'] == '') {
-            return $this->fail('У устройства не заданы IP-адрес и токен miIO, команда не может быть отправлена');
-        }
-        $this->last_error = '';
-        $this->getModule()->addToQueue($this->device_id, 'action', $action_json);
-        return true;
-    }
-
-    private function fail($message)
-    {
-        $this->last_error = $message;
-        return false;
     }
 }

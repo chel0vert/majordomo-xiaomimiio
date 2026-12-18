@@ -53,6 +53,7 @@ Mi Home), они подтягиваются сами и имеют приори�
 |---|---|
 | `modules/xiaomimiio/xiaomimiio.class.php` | Модуль: разбор команд, вход по QR-коду, получение комнат |
 | `modules/xiaomimiio/miio_devices_edit.inc.php` | Контроллер страницы устройства, вкладка «Комнаты» |
+| `modules/xiaomimiio/lib/miot_device.class.php` | Базовый класс `MiotDevice` (общий для `DreameVacuum`, `AirFryer`, `AirPurifier4Lite`) |
 | `modules/xiaomimiio/lib/dreame_vacuum.class.php` | Класс `DreameVacuum` (уборка, возврат на базу, комнаты) |
 | `modules/xiaomimiio/lib/miio.class.php` | Библиотека miIO (не отправлять сообщения на пустой IP) |
 | `modules/xiaomimiio/dreame_rooms.py` | Помощник: облако Xiaomi, карта, вход по QR-коду (версия 9; модуль проверяет версию и сообщает, если файл старый) |

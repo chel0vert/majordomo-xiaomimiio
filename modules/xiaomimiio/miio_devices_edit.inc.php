@@ -277,7 +277,7 @@ if ($this->tab == 'rooms' && $rec['DEVICE_TYPE'] == 'dreame.vacuum.mc1808') {
 	$rooms_exception = null;
 	try {
 		if (!class_exists('DreameVacuum')) {
-			throw new Exception('не найден файл modules/xiaomimiio/lib/dreame_vacuum.class.php, скопируйте его на сервер вместе с остальными файлами модуля');
+			throw new Exception('не найден файл modules/xiaomimiio/lib/dreame_vacuum.class.php или lib/miot_device.class.php, скопируйте их на сервер вместе с остальными файлами модуля');
 		}
 		$vacuum = new DreameVacuum($rec['ID'], $this);
 

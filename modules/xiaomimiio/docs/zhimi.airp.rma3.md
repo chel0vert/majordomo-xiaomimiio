@@ -28,3 +28,58 @@
 ## Не реализовано
 
 Сброс ресурса фильтра (действие 4.1 `reset-filter-life`), переключение питания и режима действиями (2.1 `toggle`, 9.1 `toggle-mode`), служебные свойства сервисов 9 и 10 (обороты мотора, отладочное время фильтра).
+
+## Управление из сценариев MajorDoMo
+
+Управление очистителем реализовано в отдельном классе `AirPurifier4Lite` (`modules/xiaomimiio/lib/air_purifier_4_lite.class.php`,
+общий базовый класс `MiotDevice` в `lib/miot_device.class.php`). Им пользуются и модуль (запись метрик), и сценарии.
+
+```php
+include_once(DIR_MODULES . 'xiaomimiio/lib/air_purifier_4_lite.class.php');
+
+$purifier = AirPurifier4Lite::find('Очиститель');   // название, id или IP устройства в модуле xiaomimiio
+if ($purifier && (int)$purifier->getPm25() > 35) {
+    $purifier->turnOn();
+    $purifier->setMode('favorite');
+}
+```
+
+| Метод | Описание |
+|---|---|
+| `AirPurifier4Lite::find($device)` | Очиститель по названию, id или IP-адресу; `null`, если такого (zhimi.airp.rma3) нет |
+| `turnOn()`, `turnOff()` | Питание |
+| `setMode($mode)` | Режим: `'auto'`, `'silent'` (ночной) или `'favorite'` |
+| `setFavoriteLevel($level)` | Скорость вентилятора в режиме `favorite`, 0-14 (значения вне диапазона приводятся к границам) |
+| `setScreenBrightness($level)` | Яркость экрана: `'off'`, `'dim'`, `'bright'` |
+| `setBuzzer($on)`, `setChildLock($on)` | Звуковой сигнал и блокировка кнопок |
+| `getPm25()`, `getHumidity()`, `getTemperature()`, `getFilterLife()`, `getAirQuality()` | Показания: PM2.5, влажность, температура, ресурс фильтра, оценка качества воздуха (число или `null`, если данных ещё нет) |
+| `isOn()`, `getMode()` | Включён ли очиститель и текущий режим (`null`, если данных ещё нет) |
+| `getMetric($title)` | Любая метрика устройства; `null`, если метрики ещё нет |
+| `getLastError()` | Причина последнего отказа |
+
+Методы записи возвращают `true`, если команда поставлена в очередь модуля (её отправит цикл `cycle_xiaomimiio`), и `false` при отказе:
+неизвестный режим или яркость, у устройства не заданы IP-адрес и токен.
+
+**Автоматика по загрязнению воздуха** (сценарий по расписанию, например раз в 10 минут):
+
+```php
+// Сценарий по расписанию (например, раз в 10 минут): включает очиститель при загрязнённом воздухе и убавляет, когда воздух чистый
+include_once(DIR_MODULES . 'xiaomimiio/lib/air_purifier_4_lite.class.php');
+
+$purifier = AirPurifier4Lite::find('Очиститель');   // название устройства в модуле xiaomimiio
+$high = 35;   // PM2.5, мкг/м3: выше - усиливаем очистку
+$low  = 10;   // ниже - переходим на тихий режим
+
+if ($purifier) {
+    $pm25 = $purifier->getPm25();   // null, если данных ещё нет
+    if ($pm25 !== null && $pm25 > $high && $purifier->getMode() !== 'favorite') {
+        $purifier->turnOn();
+        $purifier->setMode('favorite');
+        $purifier->setFavoriteLevel(10);   // скорость вентилятора 0-14
+    } elseif ($pm25 !== null && $pm25 < $low && $purifier->getMode() === 'favorite') {
+        $purifier->setMode('silent');
+    }
+}
+```
+
+Пороги (35 и 10 мкг/м3) и скорость подберите под себя. Пример проверен на тестовом стенде с настоящим модулем и заглушками функций MajorDoMo.

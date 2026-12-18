@@ -178,3 +178,73 @@ setGlobal('AirFryer.lower_target_temperature', 160);
 
 * MIoT-спецификации `xiaomi.fryer.jl12w`, `xiaomi.fryer.jl12m` на home.miot-spec.com.
 * Драйвер openHAB miio (pull request #22482): порядок параметров `start-recipe-cook`, действия паузы / продолжения / отмены.
+
+## Управление из сценариев MajorDoMo
+
+Управление фритюрницей реализовано в отдельном классе `AirFryer` (`modules/xiaomimiio/lib/air_fryer.class.php`, общий базовый класс
+`MiotDevice` в `lib/miot_device.class.php`). Им пользуются и модуль (метрики и команды, описанные выше), и сценарии.
+Корзины задаются строками `'upper'` (верхняя) и `'lower'` (нижняя), время в минутах, температура в градусах Цельсия.
+
+```php
+include_once(DIR_MODULES . 'xiaomimiio/lib/air_fryer.class.php');
+
+$fryer = AirFryer::find('Фритюрница');   // название, id или IP устройства в модуле xiaomimiio
+if ($fryer && !$fryer->startCooking('upper', 15, 180)) {
+    DebMes($fryer->getLastError(), 'fryer');
+}
+```
+
+| Метод | Описание |
+|---|---|
+| `AirFryer::find($device)` | Фритюрница по названию, id или IP-адресу; `null`, если такой (xiaomi.fryer.jl12, jl12w, jl12m) нет |
+| `turnOn()`, `turnOff()` | Питание |
+| `startCooking($basket, $minutes = null, $temperature = null, $recipe = 'M11')` | Запуск готовки; время и температура, если не указаны, берутся из настроек корзины (`*_target_time`, `*_target_temperature`) |
+| `pause($scope)`, `resume($scope)`, `cancel($scope)` | Пауза, продолжение, остановка; `$scope` равен `'upper'`, `'lower'` или `'all'` (по умолчанию) |
+| `setTargetTime($basket, $minutes)`, `setTargetTemperature($basket, $celsius)` | Заданные время (0-1440) и температура (0-300) корзины |
+| `setKeepWarm($basket, $on)`, `setTurnReminder($basket, $on)` | Подогрев после готовки и напоминание перемешать |
+| `setAutoKeepWarm($on)`, `setEndCookingTogether($on)`, `selectPot($pot)`, `setDualBaskets($on)` | Общие настройки (`selectPot`: 1 верхняя, 2 нижняя, 3 обе, 4 два рецепта) |
+| `getStatus($basket)`, `getStatusText($basket)`, `getLeftTime($basket)`, `isCooking($basket = null)` | Состояние корзины: код, текст (по-русски), оставшееся время, идёт ли готовка |
+| `getMetric($title)` | Любая метрика (`online`, `upper_left_time` и т.д.); `null`, если метрики ещё нет |
+| `runCommand($value)` | Команда в формате метрики `command`: `AirFryer::RESULT_OK`, `RESULT_ERROR` или `RESULT_UNKNOWN` |
+| `getLastError()` | Причина последнего отказа |
+
+Методы записи и готовки возвращают `true`, если команда поставлена в очередь модуля (её отправит цикл `cycle_xiaomimiio`), и `false` при отказе:
+неверная корзина, время или температура вне диапазона, недопустимый рецепт, у устройства не заданы IP-адрес и токен. Значения вне диапазона
+в `set*` приводятся к границам, а `startCooking` отказывает.
+
+**Запуск готовки** (проверяет, что фритюрница на связи и корзина свободна):
+
+```php
+// Сценарий: запуск готовки в верхней корзине фритюрницы (15 минут, 180 °C, ручной режим)
+include_once(DIR_MODULES . 'xiaomimiio/lib/air_fryer.class.php');
+
+$fryer = AirFryer::find('Фритюрница');   // название устройства в модуле xiaomimiio
+
+if (!$fryer) {
+    DebMes('Фритюрница не найдена в модуле xiaomimiio', 'fryer');
+} elseif ($fryer->getMetric('online') === '0') {
+    say('Фритюрница не отвечает');
+} elseif ($fryer->isCooking('upper')) {
+    say('В верхней корзине уже идёт готовка');
+} else {
+    $fryer->turnOn();                                   // если фритюрница выключена
+    if (!$fryer->startCooking('upper', 15, 180)) {      // корзина, минуты, температура (рецепт по умолчанию M11, ручной режим)
+        say('Не удалось запустить готовку: ' . $fryer->getLastError());
+    }
+}
+```
+
+**Сообщение об окончании готовки.** Привяжите метрику `upper_status` на вкладке «Данные» к методу объекта (колонка «Метод»):
+
+```php
+// Метод, привязанный к метрике upper_status (вкладка «Данные», колонка «Метод»): сообщает об окончании готовки
+if ($params['NEW_VALUE'] == 8) {                         // 8 - готовка завершена
+    say('Готовка в верхней корзине завершена');
+} elseif ($params['NEW_VALUE'] == 7) {                   // 7 - подогрев завершён
+    say('Подогрев в верхней корзине завершён');
+}
+```
+
+Коды статуса корзины описаны выше (3 готовка, 7 подогрев завершён, 8 готовка завершена). Примеры проверены на тестовом стенде
+с настоящим модулем и заглушками функций MajorDoMo. Порядок «включить питание, затем запустить готовку» и коды статусов на реальной фритюрнице
+не проверялись.

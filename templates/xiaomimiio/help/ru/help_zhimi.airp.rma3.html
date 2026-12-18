@@ -50,6 +50,53 @@
 			</div>
 		</div>
 	</div>
+	<div class="panel panel-info">
+		<div class="panel-heading">
+			<a data-toggle="collapse" data-parent="#accordion" href="#scenarios_help">Управление из сценариев MajorDoMo</a>
+		</div>
+		<div class="panel-body collapse" id="scenarios_help">
+			<div style="width:800px">
+				<p>Управление реализовано в классе <b>AirPurifier4Lite</b> (lib/air_purifier_4_lite.class.php).</p>
+				<table class="table table-hover" align="left">
+				<thead>
+					<th>Метод</th><th>Описание</th>
+				</thead>
+				<tbody>
+					<tr><td><b>AirPurifier4Lite::find($device)</b></td><td>Находит очиститель по названию, id или IP-адресу устройства. Возвращает объект или <i>null</i></td></tr>
+					<tr><td><b>turnOn(), turnOff()</b></td><td>Питание</td></tr>
+					<tr><td><b>setMode($mode)</b></td><td>Режим: <i>'auto'</i>, <i>'silent'</i> (ночной), <i>'favorite'</i></td></tr>
+					<tr><td><b>setFavoriteLevel($level)</b></td><td>Скорость вентилятора в режиме favorite, 0-14</td></tr>
+					<tr><td><b>setScreenBrightness($level)</b></td><td>Яркость экрана: <i>'off'</i>, <i>'dim'</i>, <i>'bright'</i></td></tr>
+					<tr><td><b>setBuzzer($on), setChildLock($on)</b></td><td>Звуковой сигнал и блокировка кнопок</td></tr>
+					<tr><td><b>getPm25(), getHumidity(), getTemperature(), getFilterLife(), getAirQuality()</b></td><td>Показания: PM2.5, влажность, температура, ресурс фильтра, оценка качества (число или <i>null</i>)</td></tr>
+					<tr><td><b>isOn(), getMode()</b></td><td>Включён ли очиститель и текущий режим (<i>null</i>, если данных ещё нет)</td></tr>
+					<tr><td><b>getMetric($title)</b></td><td>Любая метрика устройства (<i>null</i>, если метрики ещё нет)</td></tr>
+					<tr><td><b>getLastError()</b></td><td>Причина последнего отказа</td></tr>
+				</tbody>
+				</table>
+				<p>Методы записи возвращают <i>true</i>, если команда поставлена в очередь модуля, и <i>false</i> при отказе (причина в <i>getLastError()</i>).</p>
+				<h4>Автоматика по загрязнению воздуха (сценарий по расписанию)</h4>
+<pre>// Сценарий по расписанию (например, раз в 10 минут): включает очиститель при загрязнённом воздухе и убавляет, когда воздух чистый
+include_once(DIR_MODULES . 'xiaomimiio/lib/air_purifier_4_lite.class.php');
+
+$purifier = AirPurifier4Lite::find('Очиститель');   // название устройства в модуле xiaomimiio
+$high = 35;   // PM2.5, мкг/м3: выше - усиливаем очистку
+$low  = 10;   // ниже - переходим на тихий режим
+
+if ($purifier) {
+    $pm25 = $purifier-&gt;getPm25();   // null, если данных ещё нет
+    if ($pm25 !== null &amp;&amp; $pm25 &gt; $high &amp;&amp; $purifier-&gt;getMode() !== 'favorite') {
+        $purifier-&gt;turnOn();
+        $purifier-&gt;setMode('favorite');
+        $purifier-&gt;setFavoriteLevel(10);   // скорость вентилятора 0-14
+    } elseif ($pm25 !== null &amp;&amp; $pm25 &lt; $low &amp;&amp; $purifier-&gt;getMode() === 'favorite') {
+        $purifier-&gt;setMode('silent');
+    }
+}</pre>
+				<p>Пороги и скорость подберите под себя.</p>
+			</div>
+		</div>
+	</div>
 </div>
 <br>
 <div>

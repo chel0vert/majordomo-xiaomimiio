@@ -9,8 +9,14 @@
 
 define('EXTENDED_LOGGING', 0);
 
-if (file_exists(dirname(__FILE__) . '/lib/dreame_vacuum.class.php')) {
-    include_once(dirname(__FILE__) . '/lib/dreame_vacuum.class.php');
+// Классы управления устройствами (lib/*.class.php). Если файла нет, соответствующие команды не отправляются, причина пишется в лог.
+if (file_exists(dirname(__FILE__) . '/lib/miot_device.class.php')) {
+    include_once(dirname(__FILE__) . '/lib/miot_device.class.php');
+    foreach (array('dreame_vacuum', 'air_fryer', 'air_purifier_4_lite') as $miio_class_file) {
+        if (file_exists(dirname(__FILE__) . '/lib/' . $miio_class_file . '.class.php')) {
+            include_once(dirname(__FILE__) . '/lib/' . $miio_class_file . '.class.php');
+        }
+    }
 }
 
 define('MIIO_YEELIGHT_WHITE_BULB_PROPS', 'power,bright,flow_params,flowing');
@@ -820,10 +826,6 @@ class xiaomimiio extends module
         } elseif ($device_rec['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3') {
             $this->addToQueue($device_id, 'get_properties', '[{"did":"power","siid":2,"piid":2},{"did":"fan_level","siid":2,"piid":4},{"did":"mode","siid":2,"piid":5},{"did":"humidity","siid":3,"piid":7},{"did":"temperature","siid":3,"piid":8},{"did":"aqi","siid":3,"piid":6},{"did":"filter_life","siid":4,"piid":3},{"did":"filter_hours_used","siid":4,"piid":5},{"did":"buzzer","siid":5,"piid":1},{"did":"led_b","siid":6,"piid":1},{"did":"led","siid":6,"piid":6},{"did":"child_lock","siid":7,"piid":1},{"did":"favorite_level","siid":10,"piid":10}]');
             $this->addToQueue($device_id, 'get_properties', '[{"did":"use_time","siid":12,"piid":1},{"did":"purify_volume","siid":13,"piid":1},{"did":"average_aqi","siid":13,"piid":2}]');
-        } elseif ($device_rec['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
-            // Mijia Air Purifier 4 Lite
-            $this->addToQueue($device_id, 'get_properties', '[{"did":"power","siid":2,"piid":1},{"did":"fault","siid":2,"piid":2},{"did":"mode","siid":2,"piid":4},{"did":"humidity","siid":3,"piid":1},{"did":"aqi","siid":3,"piid":4},{"did":"temperature","siid":3,"piid":7},{"did":"air_quality","siid":3,"piid":8},{"did":"filter_life","siid":4,"piid":1},{"did":"filter_hours_used","siid":4,"piid":3},{"did":"filter_left_days","siid":4,"piid":4}]');
-            $this->addToQueue($device_id, 'get_properties', '[{"did":"buzzer","siid":6,"piid":1},{"did":"led_b","siid":7,"piid":2},{"did":"child_lock","siid":8,"piid":1},{"did":"favorite_level","siid":11,"piid":1}]');
         } elseif ($device_rec['DEVICE_TYPE'] == 'viomi.vacuum.v7') {
             //
             $props = explode(',', MIIO_VIOMIVACUUM_V7_PROPS);
@@ -966,160 +968,46 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
 
             );
             $this->addToQueue($device_id, 'get_properties', json_encode($props));
-        } elseif ($this->isAirFryer($device_rec['DEVICE_TYPE'])) {
-            $props = array();
-            foreach ($this->airFryerProps($device_rec['DEVICE_TYPE']) as $did => $id) {
-                $props[] = array('did' => $did, 'siid' => $id[0], 'piid' => $id[1]);
-            }
-            // Устройство отвечает на ограниченное число свойств за один запрос
-            foreach (array_chunk($props, 10) as $chunk) {
-                $this->addToQueue($device_id, 'get_properties', json_encode($chunk));
+        } elseif ($this->isMiotClassModel($device_rec['DEVICE_TYPE'])) {
+            // Фритюрница и очиститель воздуха: список свойств описывает класс устройства
+            $device = $this->miotClassFor($device_id, $device_rec['DEVICE_TYPE']);
+            if ($device === null) {
+                DebMes('Устройство ' . $device_id . ' (' . $device_rec['DEVICE_TYPE'] . '): не найден файл класса в lib/, опрос не выполнен', 'xiaomimiio');
+            } else {
+                $class = get_class($device);
+                foreach ($class::pollRequests($device_rec['DEVICE_TYPE']) as $chunk) {
+                    $this->addToQueue($device_id, 'get_properties', json_encode($chunk));
+                }
             }
         }
 
     }
 
     /**
-     * isAirFryer
+     * isMiotClassModel
      *
-     * Xiaomi Smart Double Stack Air Fryer 12L (три аппаратные ревизии)
+     * Модели, которыми управляют классы из lib/ (список должен совпадать с models() классов AirFryer и AirPurifier4Lite)
      */
 
-    function isAirFryer($device_type)
+    function isMiotClassModel($device_type)
     {
-        return in_array($device_type, array('xiaomi.fryer.jl12', 'xiaomi.fryer.jl12w', 'xiaomi.fryer.jl12m'), true);
+        return in_array($device_type, array('xiaomi.fryer.jl12', 'xiaomi.fryer.jl12w', 'xiaomi.fryer.jl12m', 'zhimi.airp.rma3'), true);
     }
 
     /**
-     * airFryerProps
+     * miotClassFor
      *
-     * Соответствие метрик модуля и MIoT-свойств (siid, piid) для Xiaomi Smart Double Stack Air Fryer 12L.
-     * Описание значений: modules/xiaomimiio/docs/xiaomi.fryer.jl12.md
+     * Объект класса управления для устройства или null, если файла класса нет
      */
 
-    function airFryerProps($device_type)
+    function miotClassFor($device_id, $device_type)
     {
-        // У jl12m свойства общего сервиса (siid 2) сдвинуты на один piid
-        $shift = ($device_type == 'xiaomi.fryer.jl12m') ? -1 : 0;
-        $props = array(
-            'fault' => array(2, 3),
-            'auto_keep_warm' => array(2, 19),
-            'end_cooking_together' => array(2, 22),
-            'on' => array(2, 24 + $shift),
-            'left_time' => array(2, 25 + $shift),
-            'device_status' => array(2, 26 + $shift),
-            'current_pot' => array(8, 1),
-            'upper_shake' => array(8, 2),
-            'lower_shake' => array(8, 3),
-            'dual_baskets' => array(8, 4),
-        );
-        $basket = array(
-            'status' => 2,
-            'mode' => 3,
-            'target_time' => 4,
-            'left_time' => 5,
-            'target_temperature' => 6,
-            'recipe_id' => 7,
-            'turn_pot' => 8,
-            'turn_pot_config' => 9,
-            'keep_warm' => 10,
-            'reservation_left_time' => 11,
-            'fault' => 12,
-            'basket_mode' => 13,
-        );
-        foreach (array('upper' => 6, 'lower' => 7) as $prefix => $siid) {
-            foreach ($basket as $name => $piid) {
-                $props[$prefix . '_' . $name] = array($siid, $piid);
+        foreach (array('AirFryer', 'AirPurifier4Lite') as $class) {
+            if (class_exists($class) && in_array($device_type, $class::models(), true)) {
+                return new $class($device_id, $this);
             }
         }
-        return $props;
-    }
-
-    /**
-     * setAirFryerProperty
-     *
-     * Запись метрики Xiaomi Smart Double Stack Air Fryer 12L
-     */
-
-    function setAirFryerProperty($device_id, $device_type, $title, $value)
-    {
-        $props = $this->airFryerProps($device_type);
-        if (!isset($props[$title])) return;
-
-        $bool_props = array('on', 'auto_keep_warm', 'end_cooking_together', 'upper_shake', 'lower_shake', 'dual_baskets',
-            'upper_turn_pot_config', 'lower_turn_pot_config', 'upper_keep_warm', 'lower_keep_warm');
-        $int_props = array(
-            'current_pot' => array(1, 4),
-            'upper_target_time' => array(0, 1440),
-            'lower_target_time' => array(0, 1440),
-            'upper_target_temperature' => array(0, 300),
-            'lower_target_temperature' => array(0, 300),
-        );
-
-        if (in_array($title, $bool_props, true)) {
-            $value = $value ? true : false;
-        } elseif (isset($int_props[$title])) {
-            $value = max($int_props[$title][0], min($int_props[$title][1], (int)$value));
-        } else {
-            return;
-        }
-
-        $params = array(array('did' => $title, 'siid' => $props[$title][0], 'piid' => $props[$title][1], 'value' => $value));
-        $this->addToQueue($device_id, 'set_properties', json_encode($params));
-    }
-
-    /**
-     * commandAirFryer
-     *
-     * Команды Xiaomi Smart Double Stack Air Fryer 12L (метрика command):
-     * {upper|lower}_start[:минуты[:температура[:рецепт]]], {upper|lower|all}_{pause|resume|cancel}
-     */
-
-    function commandAirFryer($device_id, $value)
-    {
-        $parts = explode(':', trim($value));
-        $cmd = array_shift($parts);
-
-        if (preg_match('/^(upper|lower)_start$/', $cmd, $m)) {
-            $basket = $m[1];
-            $stored = function ($title) use ($device_id) {
-                $rec = SQLSelectOne("SELECT VALUE FROM miio_commands WHERE DEVICE_ID=" . (int)$device_id . " AND TITLE='" . $title . "'");
-                return $rec['VALUE'];
-            };
-            $time = (isset($parts[0]) && $parts[0] !== '') ? (int)$parts[0] : (int)$stored($basket . '_target_time');
-            $temp = (isset($parts[1]) && $parts[1] !== '') ? (int)$parts[1] : (int)$stored($basket . '_target_temperature');
-            $recipe = (isset($parts[2]) && preg_match('/^[A-Za-z0-9_\-]{1,40}$/', $parts[2])) ? $parts[2] : 'M11';
-            if ($time < 1 || $time > 1440 || $temp < 1 || $temp > 300) {
-                DebMes("Air fryer $device_id: $cmd needs time 1-1440 min and temperature 1-300 C, got $time min / $temp C", 'xiaomimiio');
-                return;
-            }
-            $params = array(
-                'did' => $cmd,
-                'siid' => ($basket == 'upper') ? 6 : 7,
-                'aiid' => 5,
-                'in' => array(
-                    array('piid' => 4, 'value' => $time),
-                    array('piid' => 6, 'value' => $temp),
-                    array('piid' => 7, 'value' => $recipe),
-                    array('piid' => 10, 'value' => $stored($basket . '_keep_warm') ? true : false),
-                    array('piid' => 11, 'value' => 0),
-                    array('piid' => 13, 'value' => 0),
-                    array('piid' => 9, 'value' => $stored($basket . '_turn_pot_config') ? true : false),
-                ),
-            );
-            $this->addToQueue($device_id, 'action', json_encode($params));
-        } elseif (preg_match('/^(upper|lower|all)_(pause|resume|cancel)$/', $cmd, $m)) {
-            $aiids = array('pause' => array(1, 2), 'resume' => array(3, 4), 'cancel' => array(5, 6));
-            $upper = $aiids[$m[2]][0];
-            $lower = $aiids[$m[2]][1];
-            $targets = ($m[1] == 'upper') ? array($upper) : (($m[1] == 'lower') ? array($lower) : array($upper, $lower));
-            foreach ($targets as $aiid) {
-                $params = array('did' => $cmd, 'siid' => 8, 'aiid' => $aiid, 'in' => array(array('piid' => 5, 'value' => ($m[1] == 'all') ? 1 : 0)));
-                $this->addToQueue($device_id, 'action', json_encode($params));
-            }
-        } else {
-            $this->addToQueue($device_id, $value, '[]');
-        }
+        return null;
     }
 
     /**
@@ -1549,7 +1437,15 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
             for ($i = 0; $i < $total; $i++) {
                 // Если есть токен, то обрабатываем команду и ставим ее в очередь. Без токена ничего не делаем.
                 if ($properties[$i]['TOKEN'] != '') {
-                    if ($properties[$i]['TITLE'] == 'command') {
+                    if ($properties[$i]['TITLE'] != 'command' && $this->isMiotClassModel($properties[$i]['DEVICE_TYPE'])) {
+                        // Запись метрик фритюрницы и очистителя воздуха выполняют классы lib/air_fryer.class.php и lib/air_purifier_4_lite.class.php
+                        $device = $this->miotClassFor($properties[$i]['DEVICE_ID'], $properties[$i]['DEVICE_TYPE']);
+                        if ($device === null) {
+                            DebMes('Устройство ' . $properties[$i]['DEVICE_ID'] . ' (' . $properties[$i]['DEVICE_TYPE'] . '): не найден файл класса в lib/, значение не записано', 'xiaomimiio');
+                        } else {
+                            $device->setProperty($properties[$i]['TITLE'], $value);
+                        }
+                    } else if ($properties[$i]['TITLE'] == 'command') {
                         if ($value == 'prop_update') {
                             // Обновление сведений об устройстве по запросу
                             $this->requestStatus($properties[$i]['DEVICE_ID']);
@@ -1610,8 +1506,21 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                                 $this->addToQueue($properties[$i]['DEVICE_ID'], $value, '[]');
                             }
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'action', $params);
-                        } else if ($this->isAirFryer($properties[$i]['DEVICE_TYPE'])) {
-                            $this->commandAirFryer($properties[$i]['DEVICE_ID'], $value);
+                        } else if ($this->isMiotClassModel($properties[$i]['DEVICE_TYPE'])) {
+                            // Команды фритюрницы разбирает класс AirFryer (lib/air_fryer.class.php)
+                            $device = $this->miotClassFor($properties[$i]['DEVICE_ID'], $properties[$i]['DEVICE_TYPE']);
+                            if ($device === null) {
+                                DebMes('Устройство ' . $properties[$i]['DEVICE_ID'] . ' (' . $properties[$i]['DEVICE_TYPE'] . '): не найден файл класса в lib/, команда не отправлена', 'xiaomimiio');
+                            } else if (method_exists($device, 'runCommand')) {
+                                $result = $device->runCommand($value);
+                                if ($result == MiotDevice::RESULT_UNKNOWN) {
+                                    $this->addToQueue($properties[$i]['DEVICE_ID'], $value, '[]');
+                                } else if ($result == MiotDevice::RESULT_ERROR) {
+                                    DebMes('Устройство ' . $properties[$i]['DEVICE_ID'] . ': ' . $device->getLastError(), 'xiaomimiio');
+                                }
+                            } else {
+                                $this->addToQueue($properties[$i]['DEVICE_ID'], $value, '[]');
+                            }
                         } else {
                             // Отправка любой команды (метода) без параметров.
                             // Например, miIO.info, toggle, app_start и др.
@@ -1627,9 +1536,6 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3' || $properties[$i]['DEVICE_TYPE'] == 'uvfive.s_lamp.slmap2') {
                             $method = 'set_properties';
                             $params = '[{"did":"power","siid":2,"piid":2,"value":' . ($value ? 'true' : 'false') . '}]';
-                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
-                            $method = 'set_properties';
-                            $params = '[{"did":"power","siid":2,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.humidifier.ca4') {
                             $method = 'set_properties';
                             $params = '[{"did":"power","siid":2,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
@@ -1667,9 +1573,6 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3') {
                             $method = 'set_properties';
                             $params = '[{"did":"buzzer","siid":5,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
-                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
-                            $method = 'set_properties';
-                            $params = '[{"did":"buzzer","siid":6,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.humidifier.ca4') {
                             $method = 'set_properties';
                             $params = '[{"did":"buzzer","siid":4,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
@@ -1856,9 +1759,6 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3') {
                             $method = 'set_properties';
                             $params = '[{"did":"child_lock","siid":7,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
-                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
-                            $method = 'set_properties';
-                            $params = '[{"did":"child_lock","siid":8,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.humidifier.ca4') {
                             $method = 'set_properties';
                             $params = '[{"did":"child_lock","siid":6,"piid":1,"value":' . ($value ? 'true' : 'false') . '}]';
@@ -1883,11 +1783,6 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                             if ($value < 0) $value = 0;
                             if ($value > 14) $value = 14;
                             $params = '[{"did":"favorite_level","siid":10,"piid":10,"value":' . $value . '}]';
-                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
-                            $method = 'set_properties';
-                            if ($value < 0) $value = 0;
-                            if ($value > 14) $value = 14;
-                            $params = '[{"did":"favorite_level","siid":11,"piid":1,"value":' . $value . '}]';
                         } else {
                             if ($value < 0) $value = 0;
                             if ($value > 100) $value = 100;
@@ -1937,10 +1832,6 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         }
                         if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airpurifier.mb3') {
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', '[{"did":"led_b","siid":6,"piid":1,"value":' . $params . '}]');
-                        } else if ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
-                            // У rma3 шкала обратная: 0 - экран выключен, 1 - тусклый, 2 - обычный
-                            $params = ($value == 'off') ? 0 : (($value == 'dim') ? 1 : 2);
-                            $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', '[{"did":"led_b","siid":7,"piid":2,"value":' . $params . '}]');
                         } else {
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_led_b', '["' . $params . '"]');
                         }
@@ -1986,9 +1877,6 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                                     break;
                             }
                             $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', '[{"did":"mode","siid":2,"piid":5,"value":' . $params . '}]');
-                        } elseif ($properties[$i]['DEVICE_TYPE'] == 'zhimi.airp.rma3') {
-                            $params = ($value == 'silent') ? 1 : (($value == 'favorite') ? 2 : 0);
-                            $this->addToQueue($properties[$i]['DEVICE_ID'], 'set_properties', '[{"did":"mode","siid":2,"piid":4,"value":' . $params . '}]');
                         } elseif ($properties[$i]['DEVICE_TYPE'] == 'zhimi.humidifier.ca4') {
                             switch ($value) {
                                 case 'auto':
@@ -2512,9 +2400,6 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                         //mmgg.pet_waterer.s1
                     }
 
-                    if ($this->isAirFryer($properties[$i]['DEVICE_TYPE'])) {
-                        $this->setAirFryerProperty($properties[$i]['DEVICE_ID'], $properties[$i]['DEVICE_TYPE'], $properties[$i]['TITLE'], $value);
-                    }
                     //
 
                     SQLExec("UPDATE miio_commands SET VALUE='" . DBSafe($value) . "', UPDATED='" . date('Y-m-d H:i:s') . "' WHERE ID=" . $properties[$i]['ID']);

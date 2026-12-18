@@ -81,6 +81,62 @@
 			</div>
 		</div>
 	</div>
+	<div class="panel panel-info">
+		<div class="panel-heading">
+			<a data-toggle="collapse" data-parent="#accordion" href="#scenarios_help">Управление из сценариев MajorDoMo</a>
+		</div>
+		<div class="panel-body collapse" id="scenarios_help">
+			<div style="width:800px">
+				<p>Управление реализовано в классе <b>AirFryer</b> (lib/air_fryer.class.php). Корзины: <i>'upper'</i> (верхняя) и <i>'lower'</i> (нижняя), время в минутах.</p>
+				<table class="table table-hover" align="left">
+				<thead>
+					<th>Метод</th><th>Описание</th>
+				</thead>
+				<tbody>
+					<tr><td><b>AirFryer::find($device)</b></td><td>Находит фритюрницу по названию, id или IP-адресу устройства. Возвращает объект или <i>null</i></td></tr>
+					<tr><td><b>turnOn(), turnOff()</b></td><td>Питание</td></tr>
+					<tr><td><b>startCooking($basket, $minutes, $temperature, $recipe)</b></td><td>Запуск готовки в корзине <i>'upper'</i> или <i>'lower'</i>. Время (1-1440 мин) и температура (1-300 &deg;C), если не указаны, берутся из настроек корзины; рецепт по умолчанию M11 (ручной режим)</td></tr>
+					<tr><td><b>pause($scope), resume($scope), cancel($scope)</b></td><td>Пауза, продолжение, остановка: <i>'upper'</i>, <i>'lower'</i> или <i>'all'</i> (по умолчанию)</td></tr>
+					<tr><td><b>setTargetTime($basket, $minutes), setTargetTemperature($basket, $celsius)</b></td><td>Заданные время и температура корзины</td></tr>
+					<tr><td><b>setKeepWarm($basket, $on), setTurnReminder($basket, $on)</b></td><td>Подогрев после готовки и напоминание перемешать</td></tr>
+					<tr><td><b>setAutoKeepWarm($on), setEndCookingTogether($on), selectPot($pot), setDualBaskets($on)</b></td><td>Общие настройки (<i>selectPot</i>: 1 верхняя, 2 нижняя, 3 обе, 4 два рецепта)</td></tr>
+					<tr><td><b>getStatus($basket), getStatusText($basket), getLeftTime($basket), isCooking($basket)</b></td><td>Состояние корзины: код, текст, оставшееся время (мин), идёт ли готовка</td></tr>
+					<tr><td><b>getMetric($title)</b></td><td>Любая метрика устройства (<i>null</i>, если метрики ещё нет)</td></tr>
+					<tr><td><b>runCommand($value)</b></td><td>Команда в формате метрики command: <i>RESULT_OK</i>, <i>RESULT_ERROR</i>, <i>RESULT_UNKNOWN</i></td></tr>
+					<tr><td><b>getLastError()</b></td><td>Причина последнего отказа</td></tr>
+				</tbody>
+				</table>
+				<p>Методы записи и готовки возвращают <i>true</i>, если команда поставлена в очередь модуля, и <i>false</i> при отказе (причина в <i>getLastError()</i>).</p>
+				<h4>Запуск готовки</h4>
+<pre>// Сценарий: запуск готовки в верхней корзине фритюрницы (15 минут, 180 °C, ручной режим)
+include_once(DIR_MODULES . 'xiaomimiio/lib/air_fryer.class.php');
+
+$fryer = AirFryer::find('Фритюрница');   // название устройства в модуле xiaomimiio
+
+if (!$fryer) {
+    DebMes('Фритюрница не найдена в модуле xiaomimiio', 'fryer');
+} elseif ($fryer-&gt;getMetric('online') === '0') {
+    say('Фритюрница не отвечает');
+} elseif ($fryer-&gt;isCooking('upper')) {
+    say('В верхней корзине уже идёт готовка');
+} else {
+    $fryer-&gt;turnOn();                                   // если фритюрница выключена
+    if (!$fryer-&gt;startCooking('upper', 15, 180)) {      // корзина, минуты, температура (рецепт по умолчанию M11, ручной режим)
+        say('Не удалось запустить готовку: ' . $fryer-&gt;getLastError());
+    }
+}</pre>
+				<h4>Сообщение об окончании готовки</h4>
+				<p>Привяжите метрику <b>upper_status</b> на вкладке «Данные» к методу объекта (колонка «Метод»):</p>
+<pre>// Метод, привязанный к метрике upper_status (вкладка «Данные», колонка «Метод»): сообщает об окончании готовки
+if ($params['NEW_VALUE'] == 8) {                         // 8 - готовка завершена
+    say('Готовка в верхней корзине завершена');
+} elseif ($params['NEW_VALUE'] == 7) {                   // 7 - подогрев завершён
+    say('Подогрев в верхней корзине завершён');
+}</pre>
+				<p>Порядок «включить питание, затем запустить готовку» и коды статусов на реальной фритюрнице не проверялись.</p>
+			</div>
+		</div>
+	</div>
 </div>
 <br>
 <div>
