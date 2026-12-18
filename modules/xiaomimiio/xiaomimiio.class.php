@@ -9,6 +9,10 @@
 
 define('EXTENDED_LOGGING', 0);
 
+if (file_exists(dirname(__FILE__) . '/lib/dreame_vacuum.class.php')) {
+    include_once(dirname(__FILE__) . '/lib/dreame_vacuum.class.php');
+}
+
 define('MIIO_YEELIGHT_WHITE_BULB_PROPS', 'power,bright,flow_params,flowing');
 define('MIIO_YEELIGHT_COLOR_BULB_PROPS', 'power,bright,ct,rgb,hue,sat,color_mode,flow_params,flowing');
 define('MIIO_YEELIGHT_STRIP_PROPS', 'power,bright,ct,rgb,hue,sat,color_mode,flow_params,flowing');
@@ -146,6 +150,11 @@ define('MIIO_VIOMIVACUUM_V7_ERROR_CODES', serialize(array('500' => 'Radar timed 
 
 class xiaomimiio extends module
 {
+
+    // Ожидаемая версия помощника dreame_rooms.py (HELPER_VERSION в самом файле)
+    const DREAME_HELPER_VERSION = 9;
+    // Журнал входа по QR-коду и получения комнат (общий для PHP и помощника)
+    const DREAME_LOG_NAME = 'xiaomimiio_dreame_qr.log';
 
     /**
      * xiaomimiio
@@ -985,7 +994,7 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
      * airFryerProps
      *
      * Соответствие метрик модуля и MIoT-свойств (siid, piid) для Xiaomi Smart Double Stack Air Fryer 12L.
-     * Описание значений: docs/xiaomi.fryer.jl12.md
+     * Описание значений: modules/xiaomimiio/docs/xiaomi.fryer.jl12.md
      */
 
     function airFryerProps($device_type)
@@ -1111,6 +1120,228 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
         } else {
             $this->addToQueue($device_id, $value, '[]');
         }
+    }
+
+    /**
+     * dreameLogFile
+     *
+     * Файл журнала: cms/debmes, если каталог доступен для записи, иначе временный каталог PHP
+     */
+
+    function dreameLogFile()
+    {
+        $dir = sys_get_temp_dir();
+        if (defined('ROOT') && is_dir(ROOT . 'cms/debmes') && is_writable(ROOT . 'cms/debmes')) {
+            $dir = ROOT . 'cms/debmes';
+        }
+        return rtrim($dir, '/\\') . DIRECTORY_SEPARATOR . self::DREAME_LOG_NAME;
+    }
+
+    function dreameLog($message)
+    {
+        $file = $this->dreameLogFile();
+        clearstatcache(true, $file);
+        if (@file_exists($file) && @filesize($file) > 200000) {
+            $tail = (string)@file_get_contents($file, false, null, -100000);
+            @file_put_contents($file, substr($tail, (int)strpos($tail, "\n") + 1), LOCK_EX);
+        }
+        @file_put_contents($file, date('Y-m-d H:i:s') . ' php[' . getmypid() . '] ' . $message . "\n", FILE_APPEND | LOCK_EX);
+    }
+
+    /** Последние строки журнала */
+    function dreameLogTail($lines = 120)
+    {
+        $file = $this->dreameLogFile();
+        if (!@is_file($file)) return '';
+        $content = file($file, FILE_IGNORE_NEW_LINES);
+        return is_array($content) ? implode("\n", array_slice($content, -$lines)) : '';
+    }
+
+    function dreameLogClear()
+    {
+        @unlink($this->dreameLogFile());
+    }
+
+    /**
+     * runDreameHelper
+     *
+     * Запуск dreame_rooms.py с командой и данными на stdin (секреты не попадают в список процессов).
+     * Возвращает расшифрованный JSON ответа или array('ok' => false, 'error' => ...)
+     */
+
+    function runDreameHelper($command, $input)
+    {
+        $input['log_file'] = $this->dreameLogFile();
+        $cmd = 'python3 ' . escapeshellarg(DIR_MODULES . 'xiaomimiio/dreame_rooms.py') . ' ' . escapeshellarg($command);
+        $started = microtime(true);
+        $proc = proc_open($cmd, array(0 => array('pipe', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
+        if (!is_resource($proc)) {
+            $this->dreameLog('запуск помощника ' . $command . ': proc_open не удался (python3 недоступен для PHP?)');
+            return array('ok' => false, 'error' => 'Не удалось запустить python3');
+        }
+        fwrite($pipes[0], json_encode($input));
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+        $took = round(microtime(true) - $started, 1);
+
+        $res = json_decode($stdout, true);
+        if (!is_array($res)) {
+            $this->dreameLog('помощник ' . $command . ': некорректный ответ (код выхода ' . $exit . ', ' . $took . ' с), stdout=' . substr(trim($stdout), 0, 300) . ', stderr=' . substr(trim($stderr), 0, 300));
+            return array('ok' => false, 'error' => 'Некорректный ответ dreame_rooms.py' . ($stderr != '' ? ': ' . trim($stderr) : ''));
+        }
+        $this->dreameLog('помощник ' . $command . ': версия ' . (int)($res['version'] ?? 0) . ', ' . (!empty($res['ok']) ? 'ok' : 'ОШИБКА: ' . ($res['error'] ?? '?'))
+            . (!empty($res['pending']) ? ', ожидание' : '') . (!empty($res['done']) ? ', вход выполнен' : '') . ', ' . $took . ' с' . ($stderr != '' ? ', stderr=' . substr(trim($stderr), 0, 300) : ''));
+        if ((int)($res['version'] ?? 0) < self::DREAME_HELPER_VERSION) {
+            return array('ok' => false, 'error' => 'На сервере старая версия помощника modules/xiaomimiio/dreame_rooms.py (версия '
+                . (int)($res['version'] ?? 0) . ', нужна ' . self::DREAME_HELPER_VERSION . ' или новее), скопируйте обновлённый файл');
+        }
+        return $res;
+    }
+
+    /**
+     * dreameQrStart
+     *
+     * Первый шаг входа в облако Xiaomi по QR-коду: возвращает картинку QR-кода (data URI).
+     * Помощник запускает фоновый процесс, который держит непрерывное ожидание подтверждения;
+     * путь к файлу с состоянием входа хранится в настройках модуля (CLOUD_QR_STATE).
+     */
+
+    function dreameQrStart()
+    {
+        $this->getConfig();
+        $this->dreameLog('=== запрос QR-кода из интерфейса (PHP ' . PHP_VERSION . ', temp=' . sys_get_temp_dir() . ')');
+        $this->dreameQrCleanup();
+
+        $state_file = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'xiaomimiio_qr_' . bin2hex(random_bytes(8)) . '.json';
+        $res = $this->runDreameHelper('qr-start', array('state_file' => $state_file));
+        if (empty($res['ok'])) {
+            return array('ok' => false, 'error' => (string)($res['error'] ?? 'Не удалось получить QR-код'));
+        }
+        if (!preg_match('#^data:image/(png|jpeg|gif);base64,[A-Za-z0-9+/=]+$#', (string)$res['qr_image'])) {
+            return array('ok' => false, 'error' => 'Сервер входа вернул неожиданный QR-код');
+        }
+        $this->config['CLOUD_QR_STATE'] = $state_file;
+        $this->saveConfig();
+        $this->dreameLog('QR-код получен, состояние входа сохранено в настройках: ' . $state_file);
+        return array('ok' => true, 'image' => $res['qr_image'], 'expires_in' => (int)($res['expires_in'] ?? 300));
+    }
+
+    /**
+     * dreameQrCleanup
+     *
+     * Удаляет файл состояния незавершённого входа и сбрасывает CLOUD_QR_STATE
+     */
+
+    function dreameQrCleanup()
+    {
+        $this->getConfig();
+        $file = (string)($this->config['CLOUD_QR_STATE'] ?? '');
+        if ($file != '' && preg_match('/^xiaomimiio_qr_[0-9a-f]{16}\.json$/', basename($file)) && is_file($file) && !is_link($file)) {
+            @unlink($file);
+        }
+        unset($this->config['CLOUD_QR_STATE']);
+    }
+
+    /**
+     * dreameQrPoll
+     *
+     * Второй шаг: мгновенно читает статус входа. После подтверждения в приложении Mi Home сохраняет
+     * userId, ssecurity и serviceToken в настройки модуля и получает комнаты.
+     * Секреты наружу не возвращаются: array('ok', 'pending' => true, 'expires_in', 'image', 'diag' | 'done' => true, 'rooms' => int, 'rooms_error', 'error')
+     */
+
+    function dreameQrPoll($device_rec)
+    {
+        $this->getConfig();
+        $state_file = (string)($this->config['CLOUD_QR_STATE'] ?? '');
+        if ($state_file == '') {
+            $this->dreameLog('опрос входа: в настройках нет CLOUD_QR_STATE (вход не начат или состояние потеряно)');
+            return array('ok' => false, 'error' => 'Вход по QR-коду не начат, получите QR-код');
+        }
+        $this->dreameLog('опрос входа: файл состояния ' . $state_file . ' ' . (@is_file($state_file) ? 'существует' : 'ОТСУТСТВУЕТ') . ', размер ' . (int)@filesize($state_file));
+
+        $res = $this->runDreameHelper('qr-poll', array('state_file' => $state_file));
+
+        if (!empty($res['ok']) && !empty($res['pending'])) {
+            $image = (string)($res['qr_image'] ?? '');
+            if (!preg_match('#^data:image/(png|jpeg|gif);base64,[A-Za-z0-9+/=]+$#', $image)) {
+                $image = '';
+            }
+            return array('ok' => true, 'pending' => true, 'expires_in' => (int)($res['expires_in'] ?? 0), 'image' => $image, 'diag' => (string)($res['diag'] ?? ''));
+        }
+
+        // Вход завершён (успешно или с ошибкой), состояние больше не нужно (помощник удаляет файл сам)
+        unset($this->config['CLOUD_QR_STATE']);
+
+        if (empty($res['ok']) || empty($res['done'])) {
+            $this->saveConfig();
+            return array('ok' => false, 'error' => (string)($res['error'] ?? 'Вход не выполнен'));
+        }
+
+        $this->config['CLOUD_USER_ID'] = preg_replace('/\D/', '', (string)$res['user_id']);
+        $this->config['CLOUD_SSECURITY'] = preg_replace('/[^A-Za-z0-9+\/=]/', '', (string)$res['ssecurity']);
+        $this->config['CLOUD_SERVICE_TOKEN'] = preg_replace('/\s/', '', (string)$res['service_token']);
+        $this->saveConfig();
+        $this->dreameLog('сессия облака сохранена в настройках: userId=' . substr($this->config['CLOUD_USER_ID'], 0, 3) . '... (' . strlen($this->config['CLOUD_USER_ID']) . ' симв.), ssecurity ' . strlen($this->config['CLOUD_SSECURITY']) . ' симв., serviceToken ' . strlen($this->config['CLOUD_SERVICE_TOKEN']) . ' симв.');
+        if (!empty($this->config['API_LOG_DEBMES'])) DebMes('Dreame: cloud session received via QR login', 'xiaomimiio');
+
+        $out = array('ok' => true, 'done' => true);
+        $this->dreameLog('получаю комнаты с новой сессией');
+        $rooms = $this->fetchDreameRooms($device_rec);
+        if ($rooms['ok']) {
+            $out['rooms'] = $rooms['count'];
+        } else {
+            $out['rooms_error'] = $rooms['error'];
+        }
+        return $out;
+    }
+
+    /**
+     * fetchDreameRooms
+     *
+     * Получение комнат Dreame mc1808 из облачной карты (dreame_rooms.py) и сохранение в метрику rooms.
+     * Данные облачной сессии берутся из настроек модуля (CLOUD_*). Возвращает array('ok' => bool, 'error' => string, 'count' => int)
+     */
+
+    function fetchDreameRooms($device_rec)
+    {
+        if (!class_exists('DreameVacuum')) {
+            return array('ok' => false, 'error' => 'не найден файл lib/dreame_vacuum.class.php', 'count' => 0);
+        }
+        $this->getConfig();
+        $res = $this->runDreameHelper('rooms', array(
+            'region' => $this->config['CLOUD_REGION'] ?? '',
+            'user_id' => $this->config['CLOUD_USER_ID'] ?? '',
+            'ssecurity' => $this->config['CLOUD_SSECURITY'] ?? '',
+            'service_token' => $this->config['CLOUD_SERVICE_TOKEN'] ?? '',
+            'ip' => $device_rec['IP'],
+        ));
+        if (empty($res['ok'])) {
+            return array('ok' => false, 'error' => (string)$res['error'], 'count' => 0);
+        }
+
+        // Названия, заданные вручную, сохраняем, если в карте названия нет
+        $vacuum = new DreameVacuum($device_rec['ID'], $this);
+        $old_names = array();
+        foreach ($vacuum->getRooms() as $old) {
+            $old_names[$old['id']] = $old['name'];
+        }
+        $rooms = array();
+        foreach ($res['rooms'] as $r) {
+            if ($r['name'] == '' && isset($old_names[$r['id']])) {
+                $r['name'] = $old_names[$r['id']];
+            }
+            $rooms[] = $r;
+        }
+        $vacuum->saveRooms($rooms);
+        $this->dreameLog('комнаты сохранены в метрику rooms: ' . count($rooms));
+        if (!empty($this->config['API_LOG_DEBMES'])) DebMes('Dreame ' . $device_rec['ID'] . ': rooms updated, count ' . count($rooms), 'xiaomimiio');
+
+        return array('ok' => true, 'error' => '', 'count' => count($rooms));
     }
 
     function api($params)
@@ -1336,30 +1567,17 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
                                 $this->addToQueue($properties[$i]['DEVICE_ID'], $value, '[]');
                             }
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'dreame.vacuum.mc1808') {
-                            if ($value == 'app_start') {
-                                $params = '{"did":"app_start","siid":18,"aiid":1,"in":[{"piid":1,"value":2}]}';
-                            } else if ($value == 'app_stop') {
-                                $params = '{"did":"app_stop","siid":18,"aiid":2,"in":[]}';
-                            } else if ($value == 'app_charge') {
-                                $params = '{"did":"app_charge","siid":2,"aiid":1,"in":[]}';
-                            } else if ($value == 'find_me') {
-                                $params = '{"did":"find_me","siid":17,"aiid":1}';
-                            } else if ($value == 'start_sweep') {
-                                $params = '{"did":"start_sweep","siid":3,"aiid":1,"in":[]}';
-                            } else if ($value == 'stop_sweep') {
-                                $params = '{"did":"stop_sweep","siid":3,"aiid":2,"in":[]}';
-                            } else if (preg_match('/^zoned_clean:(-?\d+,-?\d+,-?\d+,-?\d+)$/', preg_replace('/\s+/', '', $value), $zone)) {
-                                // Уборка прямоугольной зоны: zoned_clean:x1,y1,x2,y2 (координаты карты приложения)
-                                $params = json_encode(array('did' => 'zoned_clean', 'siid' => 18, 'aiid' => 1, 'in' => array(
-                                    array('piid' => 1, 'value' => 19),
-                                    array('piid' => 21, 'value' => $zone[1]),
-                                )));
-                            } else {
-                                $params = '';
-                                $this->addToQueue($properties[$i]['DEVICE_ID'], $value, '[]');
+                            // Команды пылесоса разбирает и отправляет класс DreameVacuum (lib/dreame_vacuum.class.php)
+                            if (!class_exists('DreameVacuum')) {
+                                DebMes('Dreame ' . $properties[$i]['DEVICE_ID'] . ': не найден файл lib/dreame_vacuum.class.php, команда не отправлена', 'xiaomimiio');
+                                continue;
                             }
-                            if ($params != '') {
-                                $this->addToQueue($properties[$i]['DEVICE_ID'], 'action', $params);
+                            $vacuum = new DreameVacuum($properties[$i]['DEVICE_ID'], $this);
+                            $result = $vacuum->runCommand($value);
+                            if ($result == DreameVacuum::RESULT_UNKNOWN) {
+                                $this->addToQueue($properties[$i]['DEVICE_ID'], $value, '[]');
+                            } else if ($result == DreameVacuum::RESULT_ERROR) {
+                                DebMes('Dreame ' . $properties[$i]['DEVICE_ID'] . ': ' . $vacuum->getLastError(), 'xiaomimiio');
                             }
                         } else if ($properties[$i]['DEVICE_TYPE'] == 'dreame.vacuum.p2140p') {
                             //todo: fix
@@ -2334,6 +2552,21 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
         // Если значение метрики не изменилось, то выходим.
         if ($old_value == $value) return;
 
+        // Пылесос Dreame: комната из команды модуля передаётся в привязанный метод (ROOM, ROOM_ID), а уборке, которая началась
+        // позже из приложения, она не приписывается (возобновление после паузы, код 3, комнату не сбрасывает)
+        $vacuum = null;
+        $sweeping_started = ($command == 'state_code' && (string)$value === '1' && (string)$old_value !== '3');
+        $has_method = ($cmd_rec['LINKED_OBJECT'] && $cmd_rec['LINKED_METHOD']);
+        if (($sweeping_started || $has_method) && class_exists('DreameVacuum')) {
+            $device = SQLSelectOne("SELECT DEVICE_TYPE FROM miio_devices WHERE ID=" . (int)$device_id);
+            if ($device && $device['DEVICE_TYPE'] == DreameVacuum::MODEL) {
+                $vacuum = new DreameVacuum($device_id, $this);
+                if ($sweeping_started) {
+                    $vacuum->dropStaleCleaningRoom();
+                }
+            }
+        }
+
         // Иначе обновляем привязанное свойство.
         if ($cmd_rec['LINKED_OBJECT'] && $cmd_rec['LINKED_PROPERTY']) {
             setGlobal($cmd_rec['LINKED_OBJECT'] . '.' . $cmd_rec['LINKED_PROPERTY'], $value, array($this->name => '0'));
@@ -2348,6 +2581,11 @@ array('did'=>'water_box_carriage_status','siid'=>4,'piid'=>6),
             $params['VALUE'] = $value;
             $params['OLD_VALUE'] = $old_value;
             $params['NEW_VALUE'] = $value;
+            if ($vacuum !== null) {
+                $room = $vacuum->getCleaningRoom();
+                $params['ROOM'] = $room ? $room['name'] : '';
+                $params['ROOM_ID'] = $room ? $room['id'] : 0;
+            }
 
             callMethodSafe($cmd_rec['LINKED_OBJECT'] . '.' . $cmd_rec['LINKED_METHOD'], $params);
         }
