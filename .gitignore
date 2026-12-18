@@ -1,1 +1,6 @@
 installed
+.idea/
+tmp/
+qr.png
+__pycache__/
+*.pyc
