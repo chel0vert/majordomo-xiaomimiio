@@ -1,0 +1,104 @@
+<br>
+<div>
+	<table border="0" cellpadding="8">
+		<tr>
+        <td rowspan="2" style="width:65px">
+			[#if DEVICE_TYPE!=""#]
+				<img src="../templates/xiaomimiio/img/small/[#DEVICE_TYPE#].png" height="60px" onError="this.src='../templates/xiaomimiio/img/small/unknown.png'">
+			[#else#]
+				<img src="../templates/xiaomimiio/img/small/unknown.png" height="60px">
+			[#endif#]
+		</td>
+        <td style="height:33px;vertical-align:middle"><b>Mijia Air Purifier 4 Lite</b></td>
+        <td style="height:33px;vertical-align:middle"> &nbsp; IP: <b>[#IP#]</b></td>
+		</tr>
+		<tr>
+        <td style="height:33px;vertical-align:middle">Модель: <b>[#DEVICE_TYPE#]</b></td>
+        <td style="height:33px;vertical-align:middle">Системный ID: <span class="badge">[#ID#]</span></td>
+		</tr>
+	</table>
+</div>
+<br>
+<div class="panel-group" id="accordion" style="width:98%">
+	<div class="panel panel-info">
+		<div class="panel-heading">
+			<a data-toggle="collapse" data-parent="#accordion" href="#metrics_help">Описание метрик устройства</a>
+		</div>
+		<div class="panel-body collapse" id="metrics_help">
+			<div style="width:800px">
+				<table class="table table-hover" align="left">
+				<thead>
+					<th>Метрика</th><th>Описание</th><th>Значения</th><th nowrap>Чтение/запись</th>
+				</thead>
+				<tbody>
+					<tr><td><b>power</b></td><td>Включение и выключение питания</td><td>1 и 0</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>fault</b></td><td>Неисправность</td><td>0 - нет, 2 - мотор, 3 - датчик частиц</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>mode</b></td><td>Режим работы</td><td>auto, silent (ночной),<br>favorite</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>favorite_level</b></td><td>Скорость вентилятора в режиме favorite</td><td>От 0 до 14</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>aqi</b></td><td>Текущее количество частиц PM 2.5</td><td>мкг/м3</td><td>Чтение</td></tr>
+					<tr><td><b>air_quality</b></td><td>Оценка качества воздуха</td><td>0 - отличное ... 5 - сильное загрязнение</td><td>Чтение</td></tr>
+					<tr><td><b>humidity</b></td><td>Относительная влажность воздуха</td><td>%</td><td>Чтение</td></tr>
+					<tr><td><b>temperature</b></td><td>Температура воздуха</td><td>C</td><td>Чтение</td></tr>
+					<tr><td><b>filter_life</b></td><td>Остаток ресурса фильтра</td><td>%</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>filter_hours_used</b></td><td>Время использования фильтра</td><td>часы</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>filter_left_days</b></td><td>Оставшееся время работы фильтра</td><td>дни</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>led_b</b></td><td>Яркость экрана</td><td>off, dim, bright</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>buzzer</b></td><td>Включение и выключение звукового сигнала</td><td>1 и 0</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>child_lock</b></td><td>Блокировка физических кнопок</td><td>1 и 0</td><td nowrap>Чтение и запись</td></tr>
+				</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+	<div class="panel panel-info">
+		<div class="panel-heading">
+			<a data-toggle="collapse" data-parent="#accordion" href="#scenarios_help">Управление из сценариев MajorDoMo</a>
+		</div>
+		<div class="panel-body collapse" id="scenarios_help">
+			<div style="width:800px">
+				<p>Управление реализовано в классе <b>AirPurifier4Lite</b> (lib/air_purifier_4_lite.class.php).</p>
+				<table class="table table-hover" align="left">
+				<thead>
+					<th>Метод</th><th>Описание</th>
+				</thead>
+				<tbody>
+					<tr><td><b>AirPurifier4Lite::find($device)</b></td><td>Находит очиститель по названию, id или IP-адресу устройства. Возвращает объект или <i>null</i></td></tr>
+					<tr><td><b>turnOn(), turnOff()</b></td><td>Питание</td></tr>
+					<tr><td><b>setMode($mode)</b></td><td>Режим: <i>'auto'</i>, <i>'silent'</i> (ночной), <i>'favorite'</i></td></tr>
+					<tr><td><b>setFavoriteLevel($level)</b></td><td>Скорость вентилятора в режиме favorite, 0-14</td></tr>
+					<tr><td><b>setScreenBrightness($level)</b></td><td>Яркость экрана: <i>'off'</i>, <i>'dim'</i>, <i>'bright'</i></td></tr>
+					<tr><td><b>setBuzzer($on), setChildLock($on)</b></td><td>Звуковой сигнал и блокировка кнопок</td></tr>
+					<tr><td><b>getPm25(), getHumidity(), getTemperature(), getFilterLife(), getAirQuality()</b></td><td>Показания: PM2.5, влажность, температура, ресурс фильтра, оценка качества (число или <i>null</i>)</td></tr>
+					<tr><td><b>isOn(), getMode()</b></td><td>Включён ли очиститель и текущий режим (<i>null</i>, если данных ещё нет)</td></tr>
+					<tr><td><b>getMetric($title)</b></td><td>Любая метрика устройства (<i>null</i>, если метрики ещё нет)</td></tr>
+					<tr><td><b>getLastError()</b></td><td>Причина последнего отказа</td></tr>
+				</tbody>
+				</table>
+				<p>Методы записи возвращают <i>true</i>, если команда поставлена в очередь модуля, и <i>false</i> при отказе (причина в <i>getLastError()</i>).</p>
+				<h4>Автоматика по загрязнению воздуха (сценарий по расписанию)</h4>
+<pre>// Сценарий по расписанию (например, раз в 10 минут): включает очиститель при загрязнённом воздухе и убавляет, когда воздух чистый
+include_once(DIR_MODULES . 'xiaomimiio/lib/air_purifier_4_lite.class.php');
+
+$purifier = AirPurifier4Lite::find('Очиститель');   // название устройства в модуле xiaomimiio
+$high = 35;   // PM2.5, мкг/м3: выше - усиливаем очистку
+$low  = 10;   // ниже - переходим на тихий режим
+
+if ($purifier) {
+    $pm25 = $purifier-&gt;getPm25();   // null, если данных ещё нет
+    if ($pm25 !== null &amp;&amp; $pm25 &gt; $high &amp;&amp; $purifier-&gt;getMode() !== 'favorite') {
+        $purifier-&gt;turnOn();
+        $purifier-&gt;setMode('favorite');
+        $purifier-&gt;setFavoriteLevel(10);   // скорость вентилятора 0-14
+    } elseif ($pm25 !== null &amp;&amp; $pm25 &lt; $low &amp;&amp; $purifier-&gt;getMode() === 'favorite') {
+        $purifier-&gt;setMode('silent');
+    }
+}</pre>
+				<p>Пороги и скорость подберите под себя.</p>
+			</div>
+		</div>
+	</div>
+</div>
+<br>
+<div>
+	<a href="?data_source=<#DATA_SOURCE#>" class="btn btn-default"><#LANG_STRING_BACK#></a>
+</div>

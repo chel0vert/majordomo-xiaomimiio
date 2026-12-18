@@ -1,0 +1,176 @@
+<div class="panel-body">
+[#if ROOMS_MESSAGE_OK#]
+<div class="alert alert-success">[#ROOMS_MESSAGE_OK#]</div>
+[#endif#]
+[#if ROOMS_MESSAGE_ERR#]
+<div class="alert alert-danger">[#ROOMS_MESSAGE_ERR#]</div>
+[#endif#]
+
+<form action="?" method="post" enctype="multipart/form-data" name="frmHome" class="form-horizontal" style="margin-bottom:15px">
+ <button type="submit" name="subm" value="Submit" class="btn btn-default" onClick="return confirm('Отправить пылесос на базу?');"><i class="glyphicon glyphicon-home"></i> Вернуться на базу</button>
+ <input type="hidden" name="id" value="<#ID#>">
+ <input type="hidden" name="view_mode" value="<#VIEW_MODE#>">
+ <input type="hidden" name="edit_mode" value="<#EDIT_MODE#>">
+ <input type="hidden" name="mode" value="rooms_home">
+ <input type="hidden" name="data_source" value="<#DATA_SOURCE#>">
+ <input type="hidden" name="tab" value="<#TAB#>">
+</form>
+
+[#if HAS_ROOMS#]
+<form action="?" method="post" enctype="multipart/form-data" name="frmRooms" class="form-horizontal">
+<table class="table table-stripped">
+ <thead>
+  <th>ID</th>
+  <th>Название</th>
+  <th>Площадь, м&sup2;</th>
+  <th>Соседние комнаты</th>
+  <th>Границы (мм)</th>
+  <th>&nbsp;</th>
+ </thead>
+ [#begin ROOMS#]
+ <tr>
+  <td valign="middle"><b>[#ROOM_ID#]</b></td>
+  <td valign="middle"><input type="text" class="form-control" style="max-width:220px" maxlength="50" name="room_name_[#ROOM_ID#]" value="[#ROOM_NAME#]"></td>
+  <td valign="middle">[#ROOM_AREA#]</td>
+  <td valign="middle">[#ROOM_NEIGHBORS#]</td>
+  <td valign="middle"><small>[#ROOM_ZONE#]</small></td>
+  <td valign="middle"><button type="submit" name="do" value="clean_[#ROOM_ID#]" class="btn btn-success btn-sm" onClick="return confirm('Отправить пылесос убирать комнату [#ROOM_ID#]?');"><i class="glyphicon glyphicon-play"></i> Убрать</button></td>
+ </tr>
+ [#end ROOMS#]
+</table>
+<div class="form-group">
+ <button type="submit" name="do" value="save" class="btn btn-primary">Сохранить названия</button>
+ <a href="?data_source=<#DATA_SOURCE#>" class="btn btn-default"><#LANG_STRING_BACK#></a>
+ <input type="hidden" name="id" value="<#ID#>">
+ <input type="hidden" name="view_mode" value="<#VIEW_MODE#>">
+ <input type="hidden" name="edit_mode" value="<#EDIT_MODE#>">
+ <input type="hidden" name="mode" value="rooms_apply">
+ <input type="hidden" name="data_source" value="<#DATA_SOURCE#>">
+ <input type="hidden" name="tab" value="<#TAB#>">
+</div>
+</form>
+<div class="alert alert-info">
+ Кнопка «Убрать» отправляет пылесос убирать прямоугольник, ограничивающий комнату (он может немного захватывать соседние помещения).
+ Из скриптов то же делает запись команды <b>clean_room:ID</b> или <b>clean_room:Название</b> в метрику <b>command</b>.
+ Список комнат хранится в метрике <b>rooms</b> (JSON).
+</div>
+[#else#]
+<div class="alert alert-warning">Комнаты ещё не получены. Заполните данные облака Xiaomi ниже и нажмите «Получить комнаты».</div>
+[#endif#]
+
+<h4>Облако Xiaomi</h4>
+<div class="alert alert-info">
+ Карта берётся из облака Xiaomi (локально в сети её получить нельзя), поэтому нужна сессия вашего аккаунта.
+ Проще всего войти по QR-коду: нажмите «Войти по QR-коду», отсканируйте код в приложении Mi Home и подтвердите вход,
+ данные сессии сохранятся сами, а комнаты загрузятся автоматически. Выбранный ниже регион должен совпадать с регионом аккаунта
+ (сначала сохраните его кнопкой «Получить комнаты», если он не «RU»).
+ Значения хранятся в настройках модуля, помощнику они передаются через stdin. Для работы нужны Python 3 и библиотека requests.
+</div>
+
+[#if QR_ACTIVE#]
+<div class="panel panel-default" style="max-width:420px">
+ <div class="panel-body text-center">
+  <img src="[#QR_IMAGE#]" width="240" height="240" alt="QR-код для входа в Mi Home">
+  <p style="margin-top:10px">Откройте приложение Mi Home и отсканируйте код (в нём пункт сканирования QR-кода).</p>
+  <p class="text-info">Ожидаю подтверждения входа. Страница обновляется сама каждые несколько секунд.</p>
+  [#if QR_DIAG#]<p class="text-muted"><small>[#QR_DIAG#]</small></p>[#endif#]
+  <p class="text-muted"><small>Код действует 5 минут. Осталось: <span id="qr-left">[#QR_EXPIRES_IN#]</span> с</small></p>
+  <a href="?data_source=<#DATA_SOURCE#>&view_mode=<#VIEW_MODE#>&id=<#ID#>&tab=rooms&mode=rooms_qr_wait" class="btn btn-default btn-sm">Проверить сейчас</a>
+ </div>
+</div>
+<form action="?" method="post" enctype="multipart/form-data" id="frmQrWait" name="frmQrWait" style="display:none">
+ <input type="hidden" name="id" value="<#ID#>">
+ <input type="hidden" name="view_mode" value="<#VIEW_MODE#>">
+ <input type="hidden" name="edit_mode" value="<#EDIT_MODE#>">
+ <input type="hidden" name="mode" value="rooms_qr_wait">
+ <input type="hidden" name="data_source" value="<#DATA_SOURCE#>">
+ <input type="hidden" name="tab" value="<#TAB#>">
+</form>
+<script>
+(function () {
+  var leftEl = document.getElementById('qr-left');
+  var left = parseInt(leftEl.textContent, 10) || 300;
+  setInterval(function () {
+    if (left > 0) { left--; leftEl.textContent = left; }
+  }, 1000);
+  // Переход делается отправкой обычной формы, а не через window.location: MajorDoMo дописывает параметры модуля
+  // только в ссылки и формы разметки, а относительный адрес из JavaScript приводит на главный экран админки
+  setTimeout(function () {
+    document.getElementById('frmQrWait').submit();
+  }, 3000);
+})();
+</script>
+[#else#]
+<form action="?" method="post" enctype="multipart/form-data" name="frmQr" class="form-horizontal" style="margin-bottom:15px">
+ <button type="submit" name="subm" value="Submit" class="btn btn-success"><i class="glyphicon glyphicon-qrcode"></i> Войти по QR-коду</button>
+ <input type="hidden" name="id" value="<#ID#>">
+ <input type="hidden" name="view_mode" value="<#VIEW_MODE#>">
+ <input type="hidden" name="edit_mode" value="<#EDIT_MODE#>">
+ <input type="hidden" name="mode" value="rooms_qr_start">
+ <input type="hidden" name="data_source" value="<#DATA_SOURCE#>">
+ <input type="hidden" name="tab" value="<#TAB#>">
+</form>
+[#endif#]
+
+<p class="text-muted">Или введите данные сессии вручную:</p>
+<form action="?" method="post" enctype="multipart/form-data" name="frmCloud" class="form-horizontal">
+ <fieldset>
+  <div class="form-group">
+   <label class="col-lg-2 control-label">Регион</label>
+   <div class="col-lg-4">
+    <select name="cloud_region" class="form-control">
+     <option value="ru"[#if CLOUD_REGION="ru"#] selected[#endif#]>RU</option>
+     <option value="cn"[#if CLOUD_REGION="cn"#] selected[#endif#]>CN</option>
+     <option value="de"[#if CLOUD_REGION="de"#] selected[#endif#]>DE</option>
+     <option value="us"[#if CLOUD_REGION="us"#] selected[#endif#]>US</option>
+     <option value="tw"[#if CLOUD_REGION="tw"#] selected[#endif#]>TW</option>
+     <option value="sg"[#if CLOUD_REGION="sg"#] selected[#endif#]>SG</option>
+     <option value="in"[#if CLOUD_REGION="in"#] selected[#endif#]>IN</option>
+     <option value="i2"[#if CLOUD_REGION="i2"#] selected[#endif#]>I2</option>
+    </select>
+   </div>
+  </div>
+  <div class="form-group">
+   <label class="col-lg-2 control-label">userId</label>
+   <div class="col-lg-4"><input class="form-control" type="text" name="cloud_user_id" value="[#CLOUD_USER_ID#]" autocomplete="off"></div>
+  </div>
+  <div class="form-group">
+   <label class="col-lg-2 control-label">ssecurity</label>
+   <div class="col-lg-6"><input class="form-control" type="password" name="cloud_ssecurity" value="[#CLOUD_SSECURITY#]" autocomplete="off"></div>
+  </div>
+  <div class="form-group">
+   <label class="col-lg-2 control-label">serviceToken</label>
+   <div class="col-lg-6"><input class="form-control" type="password" name="cloud_service_token" value="[#CLOUD_SERVICE_TOKEN#]" autocomplete="off"></div>
+  </div>
+  <div class="form-group">
+   <div class="col-lg-offset-2 col-lg-6">
+    <button type="submit" name="subm" value="Submit" class="btn btn-primary"><i class="glyphicon glyphicon-download-alt"></i> Получить комнаты</button>
+    <input type="hidden" name="id" value="<#ID#>">
+    <input type="hidden" name="view_mode" value="<#VIEW_MODE#>">
+    <input type="hidden" name="edit_mode" value="<#EDIT_MODE#>">
+    <input type="hidden" name="mode" value="rooms_fetch">
+    <input type="hidden" name="data_source" value="<#DATA_SOURCE#>">
+    <input type="hidden" name="tab" value="<#TAB#>">
+   </div>
+  </div>
+ </fieldset>
+</form>
+
+<h4>Журнал входа по QR-коду</h4>
+<p class="text-muted"><small>Подробный журнал помощника и модуля для диагностики. Секреты в нём скрыты. Файл: [#QR_LOG_PATH#]</small></p>
+[#if QR_LOG#]
+<pre style="max-height:320px; overflow:auto; white-space:pre-wrap; word-break:break-all; font-size:11px">[#QR_LOG#]</pre>
+<form action="?" method="post" enctype="multipart/form-data" name="frmLog" class="form-horizontal" style="margin-bottom:15px">
+ <a href="?data_source=<#DATA_SOURCE#>&view_mode=<#VIEW_MODE#>&id=<#ID#>&tab=rooms" class="btn btn-default btn-sm"><i class="glyphicon glyphicon-refresh"></i> Обновить</a>
+ <button type="submit" name="subm" value="Submit" class="btn btn-default btn-sm" onClick="return confirm('Очистить журнал?');">Очистить журнал</button>
+ <input type="hidden" name="id" value="<#ID#>">
+ <input type="hidden" name="view_mode" value="<#VIEW_MODE#>">
+ <input type="hidden" name="edit_mode" value="<#EDIT_MODE#>">
+ <input type="hidden" name="mode" value="rooms_log_clear">
+ <input type="hidden" name="data_source" value="<#DATA_SOURCE#>">
+ <input type="hidden" name="tab" value="<#TAB#>">
+</form>
+[#else#]
+<p class="text-muted">Журнал пока пуст: он заполняется при нажатии «Войти по QR-коду» и «Получить комнаты».</p>
+[#endif#]
+</div>

@@ -262,6 +262,161 @@ if ($this->tab == 'data') {
 	$out['PROPERTIES'] = $properties;
 }
 
+if ($this->tab == 'rooms' && $rec['DEVICE_TYPE'] == 'dreame.vacuum.mc1808') {
+
+	$this->getConfig();
+
+	// Значения формы облака и пустая таблица задаются заранее, чтобы вкладка оставалась рабочей даже при ошибке ниже
+	$out['ROOMS'] = array();
+	$out['HAS_ROOMS'] = 0;
+	$out['CLOUD_REGION'] = htmlspecialchars(!empty($this->config['CLOUD_REGION']) ? $this->config['CLOUD_REGION'] : 'ru');
+	$out['CLOUD_USER_ID'] = htmlspecialchars($this->config['CLOUD_USER_ID'] ?? '');
+	$out['CLOUD_SSECURITY'] = htmlspecialchars($this->config['CLOUD_SSECURITY'] ?? '');
+	$out['CLOUD_SERVICE_TOKEN'] = htmlspecialchars($this->config['CLOUD_SERVICE_TOKEN'] ?? '');
+
+	$rooms_exception = null;
+	try {
+		if (!class_exists('DreameVacuum')) {
+			throw new Exception('не найден файл modules/xiaomimiio/lib/dreame_vacuum.class.php или lib/miot_device.class.php, скопируйте их на сервер вместе с остальными файлами модуля');
+		}
+		$vacuum = new DreameVacuum($rec['ID'], $this);
+
+		if ($this->mode == 'rooms_log_clear') {
+			$this->dreameLogClear();
+			$out['ROOMS_MESSAGE_OK'] = 'Журнал очищен';
+		}
+
+		if (!empty($this->config['CLOUD_QR_STATE']) || $this->mode == 'rooms_qr_start' || $this->mode == 'rooms_qr_wait') {
+			$this->dreameLog('страница «Комнаты»: mode=' . $this->mode . ', CLOUD_QR_STATE=' . (!empty($this->config['CLOUD_QR_STATE']) ? basename($this->config['CLOUD_QR_STATE']) : '(нет)') . ', ' . (isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'CLI'));
+		}
+
+		if ($this->mode == 'rooms_fetch') {
+			// Сохраняем данные облачной сессии и запрашиваем комнаты
+			$region = strtolower(trim(gr('cloud_region')));
+			$this->config['CLOUD_REGION'] = in_array($region, array('cn', 'de', 'us', 'ru', 'tw', 'sg', 'in', 'i2')) ? $region : 'ru';
+			$this->config['CLOUD_USER_ID'] = preg_replace('/\D/', '', gr('cloud_user_id'));
+			$this->config['CLOUD_SSECURITY'] = preg_replace('/[^A-Za-z0-9+\/=]/', '', gr('cloud_ssecurity'));
+			$this->config['CLOUD_SERVICE_TOKEN'] = preg_replace('/\s/', '', gr('cloud_service_token'));
+			$this->saveConfig();
+
+			$res = $this->fetchDreameRooms($rec);
+			if ($res['ok']) {
+				$out['ROOMS_MESSAGE_OK'] = 'Комнат получено: ' . $res['count'];
+			} else {
+				$out['ROOMS_MESSAGE_ERR'] = htmlspecialchars($res['error']);
+			}
+		}
+
+		if ($this->mode == 'rooms_qr_start') {
+			$res = $this->dreameQrStart();
+			if ($res['ok']) {
+				$out['QR_IMAGE'] = $res['image'];
+				$out['QR_ACTIVE'] = 1;
+				$out['QR_EXPIRES_IN'] = (int)$res['expires_in'];
+			} else {
+				$out['ROOMS_MESSAGE_ERR'] = htmlspecialchars($res['error']);
+			}
+		} elseif (!empty($this->config['CLOUD_QR_STATE'])) {
+			// Есть начатый вход по QR-коду: при каждой загрузке вкладки забираем результат (страница сама обновляется, пока код не подтверждён)
+			$qr = $this->dreameQrPoll($rec);
+			if (!empty($qr['pending'])) {
+				if ($qr['image'] != '') {
+					$out['QR_IMAGE'] = $qr['image'];
+					$out['QR_ACTIVE'] = 1;
+					$out['QR_EXPIRES_IN'] = (int)$qr['expires_in'];
+					$out['QR_DIAG'] = htmlspecialchars($qr['diag']);
+				}
+			} elseif (!empty($qr['done'])) {
+				if (empty($qr['rooms_error'])) {
+					$out['ROOMS_MESSAGE_OK'] = 'Вход выполнен, данные сессии сохранены, комнаты получены';
+				} else {
+					$out['ROOMS_MESSAGE_ERR'] = 'Вход выполнен, данные сессии сохранены, но комнаты получить не удалось: ' . htmlspecialchars($qr['rooms_error']);
+				}
+			} elseif (empty($qr['ok'])) {
+				$out['ROOMS_MESSAGE_ERR'] = htmlspecialchars($qr['error']);
+			}
+		}
+
+		if ($this->mode == 'rooms_home') {
+			if ($vacuum->goHome()) {
+				// После отправки перенаправляем, чтобы повторная загрузка страницы не отправила команду ещё раз
+				$this->redirect("?data_source=" . $this->data_source . "&view_mode=" . $this->view_mode . "&id=" . $rec['ID'] . "&tab=rooms&msg=home");
+			} else {
+				$out['ROOMS_MESSAGE_ERR'] = htmlspecialchars($vacuum->getLastError());
+			}
+		}
+
+		if ($this->mode == 'rooms_apply') {
+			$do = gr('do');
+			if ($do == 'save') {
+				$rooms = $vacuum->getRooms();
+				foreach ($rooms as $k => $r) {
+					$name = trim(gr('room_name_' . (int)$r['id']));
+					$rooms[$k]['name'] = function_exists('mb_substr') ? mb_substr($name, 0, 50) : substr($name, 0, 50);
+				}
+				$vacuum->saveRooms($rooms);
+				$out['ROOMS_MESSAGE_OK'] = 'Названия сохранены';
+			} elseif (preg_match('/^clean_(\d+)$/', $do, $m)) {
+				// Границы берутся из сохранённых комнат, а не из формы
+				if ($vacuum->cleanRoom($m[1])) {
+					// После отправки перенаправляем, чтобы повторная загрузка страницы не отправила команду ещё раз
+					$this->redirect("?data_source=" . $this->data_source . "&view_mode=" . $this->view_mode . "&id=" . $rec['ID'] . "&tab=rooms&msg=cleaned&room=" . (int)$m[1]);
+				} else {
+					$out['ROOMS_MESSAGE_ERR'] = htmlspecialchars($vacuum->getLastError());
+				}
+			}
+		}
+
+		if (gr('msg') == 'home') {
+			$out['ROOMS_MESSAGE_OK'] = 'Команда отправлена: пылесос возвращается на базу';
+		}
+
+		if (gr('msg') == 'cleaned') {
+			$cleaned = gr('room', 'int');
+			foreach ($vacuum->getRooms() as $r) {
+				if ((int)$r['id'] == $cleaned) {
+					$out['ROOMS_MESSAGE_OK'] = 'Команда уборки отправлена: комната ' . $cleaned . ($r['name'] != '' ? ' (' . htmlspecialchars($r['name']) . ')' : '');
+				}
+			}
+		}
+
+		$out['ROOMS'] = array();
+		foreach ($vacuum->getRooms() as $r) {
+			$out['ROOMS'][] = array(
+				'ROOM_ID' => (int)$r['id'],
+				'ROOM_NAME' => htmlspecialchars($r['name']),
+				'ROOM_AREA' => ($r['area'] !== null) ? $r['area'] : '',
+				'ROOM_ZONE' => htmlspecialchars($r['zone']),
+				'ROOM_NEIGHBORS' => htmlspecialchars(implode(', ', (array)$r['neighbors'])),
+			);
+		}
+		$out['HAS_ROOMS'] = count($out['ROOMS']) ? 1 : 0;
+
+		// Значения формы облака после возможных изменений настроек выше
+		$out['CLOUD_REGION'] = htmlspecialchars(!empty($this->config['CLOUD_REGION']) ? $this->config['CLOUD_REGION'] : 'ru');
+		$out['CLOUD_USER_ID'] = htmlspecialchars($this->config['CLOUD_USER_ID'] ?? '');
+		$out['CLOUD_SSECURITY'] = htmlspecialchars($this->config['CLOUD_SSECURITY'] ?? '');
+		$out['CLOUD_SERVICE_TOKEN'] = htmlspecialchars($this->config['CLOUD_SERVICE_TOKEN'] ?? '');
+	} catch (Throwable $e) {
+		$rooms_exception = $e;
+	} catch (Exception $e) {
+		$rooms_exception = $e;
+	}
+	if ($rooms_exception !== null) {
+		$this->dreameLog('ИСКЛЮЧЕНИЕ на странице «Комнаты»: ' . get_class($rooms_exception) . ': ' . $rooms_exception->getMessage() . ' (' . $rooms_exception->getFile() . ':' . $rooms_exception->getLine() . ')');
+		foreach (explode("\n", $rooms_exception->getTraceAsString()) as $trace_line) {
+			$this->dreameLog('    ' . $trace_line);
+		}
+		// Ошибка показывается на странице, а не ломает админку
+		$out['ROOMS_MESSAGE_ERR'] = htmlspecialchars('Ошибка: ' . $rooms_exception->getMessage() . ' (' . basename($rooms_exception->getFile()) . ':' . $rooms_exception->getLine() . ')');
+	}
+
+	// Журнал входа по QR-коду: последние строки для диагностики (вывод экранируется, [# не должно попадать в шаблонизатор)
+	$log_tail = $this->dreameLogTail(120);
+	$out['QR_LOG'] = ($log_tail != '') ? str_replace('[#', '[&#35;', htmlspecialchars($log_tail)) : '';
+	$out['QR_LOG_PATH'] = htmlspecialchars($this->dreameLogFile());
+}
+
 if ($this->tab == 'gwradio' && (($rec['DEVICE_TYPE'] == 'lumi.gateway.v3') || ($rec['DEVICE_TYPE'] == 'lumi.acpartner.v3'))) {
 
 	$new_id = 0;

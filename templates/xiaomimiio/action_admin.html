@@ -112,6 +112,11 @@
 			<li[#if TAB="data"#] class="active"[#endif#]>
 				<a href="?data_source=<#DATA_SOURCE#>&view_mode=<#VIEW_MODE#>&id=<#ID#>&tab=data"><#LANG_DATA#></a>
 			</li>
+			[#if DEVICE_TYPE=="dreame.vacuum.mc1808"#]
+			<li[#if TAB="rooms"#] class="active"[#endif#]>
+				<a href="?data_source=<#DATA_SOURCE#>&view_mode=<#VIEW_MODE#>&id=<#ID#>&tab=rooms">Комнаты</a>
+			</li>
+			[#endif DEVICE_TYPE#]
 			[#if DEVICE_TYPE=="lumi.gateway.v3" or DEVICE_TYPE=="lumi.acpartner.v3"#]
 			<li[#if TAB="gwradio"#] class="active"[#endif#]>
 				<a href="?data_source=<#DATA_SOURCE#>&view_mode=<#VIEW_MODE#>&id=<#ID#>&tab=gwradio"><#LANG_XIMI_APP_RADIO#></a>
@@ -131,6 +136,9 @@
 	[#endif TAB#]
 	[#if TAB="data"#]
 		[#inc miio_devices_edit_data.html#]
+	[#endif TAB#]
+	[#if TAB="rooms"#]
+		[#inc miio_devices_edit_rooms.html#]
 	[#endif TAB#]
 	[#if TAB="gwradio"#]
 &nbsp;

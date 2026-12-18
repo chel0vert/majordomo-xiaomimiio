@@ -1,0 +1,144 @@
+<br>
+<div>
+	<table border="0" cellpadding="8">
+		<tr>
+        <td rowspan="2" style="width:65px">
+			[#if DEVICE_TYPE!=""#]
+				<img src="../templates/xiaomimiio/img/small/[#DEVICE_TYPE#].png" height="60px" onError="this.src='../templates/xiaomimiio/img/small/unknown.png'">
+			[#else#]
+				<img src="../templates/xiaomimiio/img/small/unknown.png" height="60px">
+			[#endif#]
+		</td>
+        <td style="height:33px;vertical-align:middle"><b>Xiaomi Smart Double Stack Air Fryer 12L</b></td>
+        <td style="height:33px;vertical-align:middle"> &nbsp; IP: <b>[#IP#]</b></td>
+		</tr>
+		<tr>
+        <td style="height:33px;vertical-align:middle">Модель: <b>[#DEVICE_TYPE#]</b></td>
+        <td style="height:33px;vertical-align:middle">Системный ID: <span class="badge">[#ID#]</span></td>
+		</tr>
+	</table>
+</div>
+<br>
+<div class="panel-group" id="accordion" style="width:98%">
+	<div class="panel panel-info">
+		<div class="panel-heading">
+			<a data-toggle="collapse" data-parent="#accordion" href="#metrics_help">Описание метрик устройства</a>
+		</div>
+		<div class="panel-body collapse" id="metrics_help">
+			<div style="width:800px">
+				<p>Две корзины: <b>upper</b> (верхняя) и <b>lower</b> (нижняя). Время везде в <b>минутах</b>, температура в &deg;C.</p>
+				<table class="table table-hover" align="left">
+				<thead>
+					<th>Метрика</th><th>Описание</th><th>Значения</th><th nowrap>Чтение/запись</th>
+				</thead>
+				<tbody>
+					<tr><td><b>command</b></td><td>Команда (см. ниже)</td><td>Текст</td><td nowrap>Запись</td></tr>
+					<tr><td><b>message</b></td><td>Ответ устройства на последний запрос</td><td>Текст</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>online</b></td><td>Устройство в сети</td><td>0 или 1</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>on</b></td><td>Питание устройства</td><td>0 или 1</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>device_status</b></td><td>Общий статус устройства</td><td>0 - 16/17</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>left_time</b></td><td>Общее оставшееся время</td><td>0 - 1440 мин</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>fault</b></td><td>Общая неисправность</td><td>0 - нет, 1 - сбой NTC</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>auto_keep_warm</b></td><td>Автоподогрев после готовки</td><td>0 или 1</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>end_cooking_together</b></td><td>Закончить готовку в обеих корзинах одновременно</td><td>0 или 1</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>current_pot</b></td><td>Используемая корзина</td><td>1 - верхняя, 2 - нижняя, 3 - обе, 4 - два рецепта</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>dual_baskets</b></td><td>Режим двух корзин</td><td>0 или 1</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>upper_shake / lower_shake</b></td><td>Напоминание перемешать продукты (верхняя / нижняя корзина)</td><td>0 или 1</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>upper_status / lower_status</b></td><td>Статус корзины</td><td>0 - 17, см. документацию</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>upper_mode / lower_mode</b></td><td>Режим (программа) корзины</td><td>0 - 14, см. документацию</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>upper_target_time / lower_target_time</b></td><td>Заданное время готовки</td><td>0 - 1440 мин</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>upper_target_temperature / lower_target_temperature</b></td><td>Заданная температура</td><td>0 - 300 &deg;C</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>upper_left_time / lower_left_time</b></td><td>Оставшееся время готовки</td><td>0 - 1440 мин</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>upper_recipe_id / lower_recipe_id</b></td><td>Идентификатор рецепта</td><td>Текст (M11 - ручной режим)</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>upper_keep_warm / lower_keep_warm</b></td><td>Подогрев после текущей готовки</td><td>0 или 1</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>upper_turn_pot / lower_turn_pot</b></td><td>Нужно перемешать продукты</td><td>1 - нет, 2 - да</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>upper_turn_pot_config / lower_turn_pot_config</b></td><td>Напоминание о перемешивании при готовке</td><td>0 или 1</td><td nowrap>Чтение и запись</td></tr>
+					<tr><td><b>upper_reservation_left_time / lower_reservation_left_time</b></td><td>Время до отложенного старта</td><td>0 - 1440 мин</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>upper_fault / lower_fault</b></td><td>Неисправность корзины</td><td>0 - нет, 1 - сбой NTC, 2 - КЗ NTC, 3 - обрыв NTC</td><td nowrap>Чтение</td></tr>
+					<tr><td><b>upper_basket_mode / lower_basket_mode</b></td><td>Режим синхронизации корзин</td><td>0 - одна, 1 - две, 2 - два рецепта</td><td nowrap>Чтение</td></tr>
+				</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+	<div class="panel panel-info">
+		<div class="panel-heading">
+			<a data-toggle="collapse" data-parent="#accordion" href="#commands_help">Команды (метрика command)</a>
+		</div>
+		<div class="panel-body collapse" id="commands_help">
+			<div style="width:800px">
+				<table class="table table-hover" align="left">
+				<thead>
+					<th>Команда</th><th>Описание</th>
+				</thead>
+				<tbody>
+					<tr><td><b>upper_start</b>, <b>lower_start</b></td><td>Запуск готовки в корзине. Берёт заданные время и температуру, рецепт M11 (ручной режим). Можно указать параметры: <b>upper_start:15:180</b> (15 минут, 180 &deg;C) или <b>upper_start:15:180:M11</b></td></tr>
+					<tr><td><b>upper_pause</b>, <b>lower_pause</b>, <b>all_pause</b></td><td>Пауза верхней / нижней / обеих корзин</td></tr>
+					<tr><td><b>upper_resume</b>, <b>lower_resume</b>, <b>all_resume</b></td><td>Продолжить готовку</td></tr>
+					<tr><td><b>upper_cancel</b>, <b>lower_cancel</b>, <b>all_cancel</b></td><td>Остановить готовку</td></tr>
+				</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+	<div class="panel panel-info">
+		<div class="panel-heading">
+			<a data-toggle="collapse" data-parent="#accordion" href="#scenarios_help">Управление из сценариев MajorDoMo</a>
+		</div>
+		<div class="panel-body collapse" id="scenarios_help">
+			<div style="width:800px">
+				<p>Управление реализовано в классе <b>AirFryer</b> (lib/air_fryer.class.php). Корзины: <i>'upper'</i> (верхняя) и <i>'lower'</i> (нижняя), время в минутах.</p>
+				<table class="table table-hover" align="left">
+				<thead>
+					<th>Метод</th><th>Описание</th>
+				</thead>
+				<tbody>
+					<tr><td><b>AirFryer::find($device)</b></td><td>Находит фритюрницу по названию, id или IP-адресу устройства. Возвращает объект или <i>null</i></td></tr>
+					<tr><td><b>turnOn(), turnOff()</b></td><td>Питание</td></tr>
+					<tr><td><b>startCooking($basket, $minutes, $temperature, $recipe)</b></td><td>Запуск готовки в корзине <i>'upper'</i> или <i>'lower'</i>. Время (1-1440 мин) и температура (1-300 &deg;C), если не указаны, берутся из настроек корзины; рецепт по умолчанию M11 (ручной режим)</td></tr>
+					<tr><td><b>pause($scope), resume($scope), cancel($scope)</b></td><td>Пауза, продолжение, остановка: <i>'upper'</i>, <i>'lower'</i> или <i>'all'</i> (по умолчанию)</td></tr>
+					<tr><td><b>setTargetTime($basket, $minutes), setTargetTemperature($basket, $celsius)</b></td><td>Заданные время и температура корзины</td></tr>
+					<tr><td><b>setKeepWarm($basket, $on), setTurnReminder($basket, $on)</b></td><td>Подогрев после готовки и напоминание перемешать</td></tr>
+					<tr><td><b>setAutoKeepWarm($on), setEndCookingTogether($on), selectPot($pot), setDualBaskets($on)</b></td><td>Общие настройки (<i>selectPot</i>: 1 верхняя, 2 нижняя, 3 обе, 4 два рецепта)</td></tr>
+					<tr><td><b>getStatus($basket), getStatusText($basket), getLeftTime($basket), isCooking($basket)</b></td><td>Состояние корзины: код, текст, оставшееся время (мин), идёт ли готовка</td></tr>
+					<tr><td><b>getMetric($title)</b></td><td>Любая метрика устройства (<i>null</i>, если метрики ещё нет)</td></tr>
+					<tr><td><b>runCommand($value)</b></td><td>Команда в формате метрики command: <i>RESULT_OK</i>, <i>RESULT_ERROR</i>, <i>RESULT_UNKNOWN</i></td></tr>
+					<tr><td><b>getLastError()</b></td><td>Причина последнего отказа</td></tr>
+				</tbody>
+				</table>
+				<p>Методы записи и готовки возвращают <i>true</i>, если команда поставлена в очередь модуля, и <i>false</i> при отказе (причина в <i>getLastError()</i>).</p>
+				<h4>Запуск готовки</h4>
+<pre>// Сценарий: запуск готовки в верхней корзине фритюрницы (15 минут, 180 °C, ручной режим)
+include_once(DIR_MODULES . 'xiaomimiio/lib/air_fryer.class.php');
+
+$fryer = AirFryer::find('Фритюрница');   // название устройства в модуле xiaomimiio
+
+if (!$fryer) {
+    DebMes('Фритюрница не найдена в модуле xiaomimiio', 'fryer');
+} elseif ($fryer-&gt;getMetric('online') === '0') {
+    say('Фритюрница не отвечает');
+} elseif ($fryer-&gt;isCooking('upper')) {
+    say('В верхней корзине уже идёт готовка');
+} else {
+    $fryer-&gt;turnOn();                                   // если фритюрница выключена
+    if (!$fryer-&gt;startCooking('upper', 15, 180)) {      // корзина, минуты, температура (рецепт по умолчанию M11, ручной режим)
+        say('Не удалось запустить готовку: ' . $fryer-&gt;getLastError());
+    }
+}</pre>
+				<h4>Сообщение об окончании готовки</h4>
+				<p>Привяжите метрику <b>upper_status</b> на вкладке «Данные» к методу объекта (колонка «Метод»):</p>
+<pre>// Метод, привязанный к метрике upper_status (вкладка «Данные», колонка «Метод»): сообщает об окончании готовки
+if ($params['NEW_VALUE'] == 8) {                         // 8 - готовка завершена
+    say('Готовка в верхней корзине завершена');
+} elseif ($params['NEW_VALUE'] == 7) {                   // 7 - подогрев завершён
+    say('Подогрев в верхней корзине завершён');
+}</pre>
+				<p>Порядок «включить питание, затем запустить готовку» и коды статусов на реальной фритюрнице не проверялись.</p>
+			</div>
+		</div>
+	</div>
+</div>
+<br>
+<div>
+	<a href="?data_source=<#DATA_SOURCE#>" class="btn btn-default"><#LANG_STRING_BACK#></a>
+</div>
